@@ -963,7 +963,9 @@ void  gpvcoeff(Project *pr, int k)
            
     double h0,        // Intercept of head loss curve segment
            r,         // Slope of head loss curve segment
-           q;         // Abs. value of flow
+           q,         // Abs. value of flow
+           hloss,     // Head loss across valve
+           hgrad;     // Head loss gradient
            
     Hydraul *hyd = &pr->hydraul;
     Network* net = &pr->network;
@@ -985,10 +987,17 @@ void  gpvcoeff(Project *pr, int k)
         // Intercept and slope of curve segment containing q
         curvecoeff(pr, i, q, &h0, &r);
         r = MAX(r, TINY);
-
+        
+        // Head loss across valve and its gradient
+        hloss = h0 + (r * q);
+        hgrad = hloss / q;
+        
+        // Adjust head loss sign for flow direction
+        hloss *= SGN(hyd->LinkFlow[k]);
+        
         // Resulting P and Y coeffs.
-        hyd->P[k] = 1.0 / r;
-        hyd->Y[k] = (h0 / r + q) * SGN(hyd->LinkFlow[k]);
+        hyd->P[k] = 1.0 / hgrad;
+        hyd->Y[k] = hloss / hgrad;
     }
 }
 
