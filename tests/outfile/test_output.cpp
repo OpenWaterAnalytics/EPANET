@@ -87,6 +87,26 @@ BOOST_AUTO_TEST_CASE(OpenCloseTest) {
     BOOST_CHECK(p_handle == NULL);
 }
 
+// A failed open must leave the handle usable for ENR_checkError and ENR_close (#959)
+BOOST_AUTO_TEST_CASE(OpenMissingFileTest) {
+    ENR_Handle p_handle = NULL;
+    char* msg = NULL;
+    ENR_init(&p_handle);
+
+    int error = ENR_open(p_handle, "./does-not-exist.out");
+    BOOST_REQUIRE(error == 434);
+
+    error = ENR_checkError(p_handle, &msg);
+    BOOST_CHECK(error == 434);
+    BOOST_REQUIRE(msg != NULL);
+    BOOST_CHECK(check_string(std::string(msg), "File Error 434: unable to open binary file"));
+    free(msg);
+
+    error = ENR_close(&p_handle);
+    BOOST_CHECK(error == 0);
+    BOOST_CHECK(p_handle == NULL);
+}
+
 
 // // Test access to output file with the project open
 // BOOST_AUTO_TEST_CASE(AccessTest){
@@ -304,6 +324,22 @@ BOOST_FIXTURE_TEST_CASE(test_getNodeSeries, FixtureOutput){
     test_vec.assign(array, array + array_dim);
 
     BOOST_CHECK(check_cdd_float(test_vec, ref_vec, 3));
+}
+
+// Attribute codes outside the enums must be rejected, not read from elsewhere in the file (#961)
+BOOST_FIXTURE_TEST_CASE(test_invalidAttribute, FixtureOutput) {
+    int bad_node[] = {0, ENR_quality + 1};
+    int bad_link[] = {0, ENR_frctnFctr + 1};
+
+    for (int attr : bad_node) {
+        BOOST_CHECK(ENR_getNodeSeries(p_handle, 2, (ENR_NodeAttribute)attr, 0, 10, &array, &array_dim) == 421);
+        BOOST_CHECK(ENR_getNodeAttribute(p_handle, 1, (ENR_NodeAttribute)attr, &array, &array_dim) == 421);
+    }
+    for (int attr : bad_link) {
+        BOOST_CHECK(ENR_getLinkSeries(p_handle, 2, (ENR_LinkAttribute)attr, 0, 10, &array, &array_dim) == 421);
+        BOOST_CHECK(ENR_getLinkAttribute(p_handle, 1, (ENR_LinkAttribute)attr, &array, &array_dim) == 421);
+    }
+    BOOST_CHECK(array == NULL);
 }
 
 BOOST_FIXTURE_TEST_CASE(test_getLinkSeries, FixtureOutput) {

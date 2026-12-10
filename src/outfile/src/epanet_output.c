@@ -212,7 +212,8 @@ int EXPORT_OUT_API ENR_open(ENR_Handle p_handle, const char* path)
     // If error close the binary file
     if (errorcode > 400) {
         set_error(p_data->error_handle, errorcode);
-        ENR_close(&p_handle);
+        // Close only the file: the caller still owns the handle and frees it with ENR_close
+        close_file(p_data->file_handle);
     }
 
     return errorcode;
@@ -583,6 +584,7 @@ int EXPORT_OUT_API ENR_getNodeSeries(ENR_Handle p_handle, int nodeIndex, ENR_Nod
     else if (nodeIndex < 1 || nodeIndex > p_data->nodeCount) errorcode = 423;
     else if (startPeriod < 0 || endPeriod > p_data->nPeriods ||
             endPeriod <= startPeriod) errorcode = 422;
+    else if (attr < ENR_demand || attr > ENR_quality) errorcode = 421;
     // Check memory for outValues
     else if MEMCHECK(temp = newFloatArray(length = endPeriod - startPeriod)) errorcode = 411;
     else
@@ -619,6 +621,7 @@ int EXPORT_OUT_API ENR_getLinkSeries(ENR_Handle p_handle, int linkIndex, ENR_Lin
     else if (linkIndex < 1 || linkIndex > p_data->linkCount) errorcode = 423;
     else if (startPeriod < 0 || endPeriod > p_data->nPeriods ||
             endPeriod <= startPeriod) errorcode = 422;
+    else if (attr < ENR_flow || attr > ENR_frctnFctr) errorcode = 421;
     // Check memory for outValues
     else if MEMCHECK(temp = newFloatArray(length = endPeriod - startPeriod)) errorcode = 411;
     else
@@ -662,6 +665,7 @@ int EXPORT_OUT_API ENR_getNodeAttribute(ENR_Handle p_handle, int periodIndex,
     if (p_data == NULL) return -1;
     // if the time index is out of range return an error
     else if (periodIndex < 0 || periodIndex >= p_data->nPeriods) errorcode = 422;
+    else if (attr < ENR_demand || attr > ENR_quality) errorcode = 421;
     // Check memory for outValues
     else if MEMCHECK(temp = newFloatArray(p_data->nodeCount)) errorcode = 411;
 
@@ -711,6 +715,7 @@ int EXPORT_OUT_API ENR_getLinkAttribute(ENR_Handle p_handle, int periodIndex,
     if (p_data == NULL) return -1;
     // if the time index is out of range return an error
     else if (periodIndex < 0 || periodIndex >= p_data->nPeriods) errorcode = 422;
+    else if (attr < ENR_flow || attr > ENR_frctnFctr) errorcode = 421;
     // Check memory for outValues
     else if MEMCHECK(temp = newFloatArray(p_data->linkCount)) errorcode = 411;
 
