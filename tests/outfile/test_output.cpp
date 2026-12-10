@@ -326,6 +326,22 @@ BOOST_FIXTURE_TEST_CASE(test_getNodeSeries, FixtureOutput){
     BOOST_CHECK(check_cdd_float(test_vec, ref_vec, 3));
 }
 
+// Attribute codes outside the enums must be rejected, not read from elsewhere in the file (#961)
+BOOST_FIXTURE_TEST_CASE(test_invalidAttribute, FixtureOutput) {
+    int bad_node[] = {0, ENR_quality + 1};
+    int bad_link[] = {0, ENR_frctnFctr + 1};
+
+    for (int attr : bad_node) {
+        BOOST_CHECK(ENR_getNodeSeries(p_handle, 2, (ENR_NodeAttribute)attr, 0, 10, &array, &array_dim) == 421);
+        BOOST_CHECK(ENR_getNodeAttribute(p_handle, 1, (ENR_NodeAttribute)attr, &array, &array_dim) == 421);
+    }
+    for (int attr : bad_link) {
+        BOOST_CHECK(ENR_getLinkSeries(p_handle, 2, (ENR_LinkAttribute)attr, 0, 10, &array, &array_dim) == 421);
+        BOOST_CHECK(ENR_getLinkAttribute(p_handle, 1, (ENR_LinkAttribute)attr, &array, &array_dim) == 421);
+    }
+    BOOST_CHECK(array == NULL);
+}
+
 BOOST_FIXTURE_TEST_CASE(test_getLinkSeries, FixtureOutput) {
 
     error = ENR_getLinkSeries(p_handle, 2, ENR_flow, 0, 10, &array, &array_dim);
