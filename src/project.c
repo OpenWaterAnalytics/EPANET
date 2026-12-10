@@ -1587,19 +1587,17 @@ void getTmpName(char *fname)
     }
     // --- for non-Windows systems:
 #else
-    // --- use system function mkstemp() to create a temporary file name
-/*    
-    int f = -1;
-    strcpy(fname, "enXXXXXX");
-    f = mkstemp(fname);
-    close(f);
-    remove(fname);
-*/
-    strcpy(fname, "enXXXXXX");
-    FILE *f = fdopen(mkstemp(fname), "r");
+    // --- use mkstemp() to create a private file in the system's temporary
+    //     folder (not the current one, which may be read-only). The file is
+    //     kept, not removed, so its name can't be taken by another process
+    //     before it is reopened; it is deleted when the project is deleted.
+    const char *dir = getenv("TMPDIR");
+    FILE *f = NULL;
+    int n = snprintf(fname, MAXFNAME + 1, "%s/enXXXXXX",
+                     (dir && *dir) ? dir : "/tmp");
+    if (n > 0 && n <= MAXFNAME) f = fdopen(mkstemp(fname), "r");
     if (f == NULL) strcpy(fname, "");
     else fclose(f);
-    remove(fname);
 #endif
 }
 
