@@ -450,7 +450,8 @@ void  newlinkflows(Project *pr, Hydbalance *hbal, double *qsum, double *dqsum)
         // Prevent GPV head loss curve from overshooting
         if (link->Type == GPV && hyd->LinkStatus[k] > CLOSED)
         {
-            if (ABS(dq) > ABS(hyd->LinkFlow[k]))    // dq = dq / 2.0;
+////            if (ABS(dq) > ABS(hyd->LinkFlow[k]))    // dq = dq / 2.0;
+            if (SGN(hyd->LinkFlow[k] - dq) != SGN(hyd->LinkFlow[k]))            
                 dq = hyd->LinkFlow[k] - gpvflow(pr, k, dh);
         }
         
