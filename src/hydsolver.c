@@ -55,6 +55,8 @@ static int    hasconverged(Project *, double *, Hydbalance *);
 static int    pdaconverged(Project *);
 static void   reporthydbal(Project *, Hydbalance *);
 
+static double gpvflow(Project *pr, int k, double h);
+
 
 int  hydsolve(Project *pr, int *iter, double *relerr)
 /*
@@ -446,9 +448,10 @@ void  newlinkflows(Project *pr, Hydbalance *hbal, double *qsum, double *dqsum)
         }
 
         // Prevent GPV head loss curve from overshooting
-        if (link->Type == GPV)
+        if (link->Type == GPV && hyd->LinkStatus[k] > CLOSED)
         {
-            if (ABS(dq) > ABS(hyd->LinkFlow[k])) dq = dq / 2.0;
+            if (ABS(dq) > ABS(hyd->LinkFlow[k]))    // dq = dq / 2.0;
+                dq = hyd->LinkFlow[k] - gpvflow(pr, k, dh);
         }
         
         // Update link flow and system flow summation
@@ -785,4 +788,30 @@ void  reporthydbal(Project *pr, Hydbalance *hbal)
         sprintf(pr->Msg, FMT68, herror, pr->network.Link[hlink].ID);
         writeline(pr, pr->Msg);
     }
+}
+
+double gpvflow(Project *pr, int k, double h)
+{
+    int   k1, k2, npts;
+    double *x, *y, xx, yy, r;
+    Network* net = &pr->network;
+    
+    int v = findvalve(net, k);         
+    int i = net->Valve[v].Curve;
+    Scurve* curve = &pr->network.Curve[i];
+    
+    x = curve->X;                      // x = flow
+    y = curve->Y;                      // y = head
+    npts = curve->Npts;
+    
+    yy = ABS(h) * pr->Ucf[HEAD];
+    k2 = 0;
+    while (k2 < npts && y[k2] < yy) k2++;
+    if (k2 == 0) k2++;
+    else if (k2 == npts)  k2--;
+    k1 = k2 - 1;
+    r =  (x[k2] - x[k1]) / (y[k2] - y[k1]);
+    xx = x[k1] + r * (yy - y[k1]);
+    xx = MAX(xx, TINY);
+    return xx / pr->Ucf[FLOW] * SGN(h);
 }
