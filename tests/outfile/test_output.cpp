@@ -87,6 +87,26 @@ BOOST_AUTO_TEST_CASE(OpenCloseTest) {
     BOOST_CHECK(p_handle == NULL);
 }
 
+// A failed open must leave the handle usable for ENR_checkError and ENR_close (#959)
+BOOST_AUTO_TEST_CASE(OpenMissingFileTest) {
+    ENR_Handle p_handle = NULL;
+    char* msg = NULL;
+    ENR_init(&p_handle);
+
+    int error = ENR_open(p_handle, "./does-not-exist.out");
+    BOOST_REQUIRE(error == 434);
+
+    error = ENR_checkError(p_handle, &msg);
+    BOOST_CHECK(error == 434);
+    BOOST_REQUIRE(msg != NULL);
+    BOOST_CHECK(check_string(std::string(msg), "File Error 434: unable to open binary file"));
+    free(msg);
+
+    error = ENR_close(&p_handle);
+    BOOST_CHECK(error == 0);
+    BOOST_CHECK(p_handle == NULL);
+}
+
 
 // // Test access to output file with the project open
 // BOOST_AUTO_TEST_CASE(AccessTest){

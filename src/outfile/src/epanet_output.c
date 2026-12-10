@@ -212,7 +212,8 @@ int EXPORT_OUT_API ENR_open(ENR_Handle p_handle, const char* path)
     // If error close the binary file
     if (errorcode > 400) {
         set_error(p_data->error_handle, errorcode);
-        ENR_close(&p_handle);
+        // Close only the file: the caller still owns the handle and frees it with ENR_close
+        close_file(p_data->file_handle);
     }
 
     return errorcode;
