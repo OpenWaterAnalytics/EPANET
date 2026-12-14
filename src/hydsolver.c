@@ -8,7 +8,7 @@
  Authors:      see AUTHORS
  Copyright:    see AUTHORS
  License:      see LICENSE
- Last Updated: 10/06/2026
+ Last Updated: 12/14/2026
  ******************************************************************************
 */
 
@@ -54,8 +54,7 @@ static void   checkhydbalance(Project *, Hydbalance *);
 static int    hasconverged(Project *, double *, Hydbalance *);
 static int    pdaconverged(Project *);
 static void   reporthydbal(Project *, Hydbalance *);
-
-static double gpvflow(Project *pr, int k, double h);
+static double gpvflow(Project *, int, double);
 
 
 int  hydsolve(Project *pr, int *iter, double *relerr)
@@ -447,12 +446,14 @@ void  newlinkflows(Project *pr, Hydbalance *hbal, double *qsum, double *dqsum)
             }
         }
 
-        // Prevent GPV head loss curve from overshooting
+        // Prevent GPV flow from overshooting head loss curve
         if (link->Type == GPV && hyd->LinkStatus[k] > CLOSED)
         {
-////            if (ABS(dq) > ABS(hyd->LinkFlow[k]))    // dq = dq / 2.0;
-            if (SGN(hyd->LinkFlow[k] - dq) != SGN(hyd->LinkFlow[k]))            
+            if (SGN(hyd->LinkFlow[k] - dq) != SGN(hyd->LinkFlow[k]))
+            {                
                 dq = hyd->LinkFlow[k] - gpvflow(pr, k, dh);
+                dq *= hyd->RelaxFactor;
+            }
         }
         
         // Update link flow and system flow summation
@@ -791,28 +792,47 @@ void  reporthydbal(Project *pr, Hydbalance *hbal)
     }
 }
 
-double gpvflow(Project *pr, int k, double h)
+double gpvflow(Project *pr, int k, double dh)
+/*
+**--------------------------------------------------------------
+**   Input:   k = link index of a GPV valve
+**            dh = GPV head loss
+**   Output:  returns GPV flow rate
+**   Purpose: uses a GPV's curve to find flow for a given head loss.
+**--------------------------------------------------------------
+*/
 {
     int   k1, k2, npts;
-    double *x, *y, xx, yy, r;
+    double *x, *y, yy, r, q;
     Network* net = &pr->network;
     
+    // Find head loss v. flow curve for the GPV link
     int v = findvalve(net, k);         
     int i = net->Valve[v].Curve;
     Scurve* curve = &pr->network.Curve[i];
     
-    x = curve->X;                      // x = flow
-    y = curve->Y;                      // y = head
+    // Get curve's data points (x is flow, y is head loss)
+    x = curve->X;
+    y = curve->Y;
     npts = curve->Npts;
     
-    yy = ABS(h) * pr->Ucf[HEAD];
+    // Convert head loss value to user's units
+    yy = ABS(dh) * pr->Ucf[HEAD];
+    
+    // Find the curve segment containing yy
     k2 = 0;
     while (k2 < npts && y[k2] < yy) k2++;
     if (k2 == 0) k2++;
     else if (k2 == npts)  k2--;
     k1 = k2 - 1;
-    r =  (x[k2] - x[k1]) / (y[k2] - y[k1]);
-    xx = x[k1] + r * (yy - y[k1]);
-    xx = MAX(xx, TINY);
-    return xx / pr->Ucf[FLOW] * SGN(h);
+    
+    // Find slope of the segment
+    r = (x[k2] - x[k1]) / (y[k2] - y[k1]);
+    
+    // Interpolate on segment to find flow q
+    q = x[k1] + r * (yy - y[k1]);
+    q = MAX(q, TINY);
+    
+    // Return flow rate in cfs with proper sign 
+    return q / pr->Ucf[FLOW] * SGN(dh);
 }
