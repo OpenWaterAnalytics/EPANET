@@ -50,6 +50,13 @@ add_test(NAME test_toolkit
     COMMAND ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/test_toolkit
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/data)
 
+add_executable(test_output_status test_output_status.cpp)
+target_include_directories(test_output_status PUBLIC ../src/outfile/include)
+target_link_libraries(test_output_status ${Boost_LIBRARIES} epanet2 epanet-output)
+add_test(NAME test_output_status
+    COMMAND ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/test_output_status
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/data)
+
 
 
 add_executable(test_reent test_reent.cpp)
