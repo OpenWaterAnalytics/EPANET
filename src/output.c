@@ -566,6 +566,12 @@ int linkoutput(Project *pr, int j, REAL4 *x, double ucf)
         {
             x[i] = (REAL4)hyd->LinkStatus[i];
         }
+        // Give each pump the status the toolkit and the report file give,
+        // including XFLOW when it exceeds its maximum flow (#893)
+        for (i = 1; i <= net->Npumps; i++)
+        {
+            x[net->Pump[i].Link] = (REAL4)pumpstate(pr, i);
+        }
         break;
 
       case SETTING:
