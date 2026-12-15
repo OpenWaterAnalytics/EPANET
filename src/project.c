@@ -1056,6 +1056,31 @@ int findpump(Network *network, int index)
     return NOTFOUND;
 }
 
+int pumpstate(Project *pr, int i)
+/*----------------------------------------------------------------
+**  Input:   i = pump index
+**  Output:  none
+**  Returns: status of the pump's link, as XFLOW if the pump is open
+**           and exceeds its maximum flow, or XHEAD if it is open with
+**           reverse flow
+**  Purpose: gives one pump status for the toolkit, the report file's
+**           warnings and the binary output file
+**----------------------------------------------------------------
+*/
+{
+    Hydraul *hyd = &pr->hydraul;
+    Spump *pump = &pr->network.Pump[i];
+    int k = pump->Link;
+    int s = hyd->LinkStatus[k];
+
+    if (s >= OPEN)
+    {
+        if (hyd->LinkFlow[k] > hyd->LinkSetting[k] * pump->Qmax) s = XFLOW;
+        if (hyd->LinkFlow[k] < 0.0) s = XHEAD;
+    }
+    return s;
+}
+
 int findvalve(Network *network, int index)
 /*----------------------------------------------------------------
 **  Input:   index = link ID
