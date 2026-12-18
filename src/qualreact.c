@@ -32,7 +32,7 @@ extern  void reversesegs(Project *, int);
 static double  piperate(Project *, int);
 static double  pipereact(Project *, int, double, double, long);
 static double  tankreact(Project *, double, double, double, long);
-static double  bulkrate(Project *, double, double, double);
+double         bulkrate(Project *, double, double, double);
 static double  wallrate(Project *, double, double, double, double);
 
 static void    tankmix1(Project *, int, double, double, double);

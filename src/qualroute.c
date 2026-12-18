@@ -36,12 +36,12 @@ extern double  findsourcequal(Project *, int, double, long);
 extern void    reactpipes(Project *, long);
 extern void    reacttanks(Project *, long);
 extern double  mixtank(Project *, int, double, double, double);
+extern double  bulkrate(Project *, double, double, double);
 
 // Local functions
 static void    evalnodeinflow(Project *, int, long, double *, double *);
 static void    evalnodeoutflow(Project *, int, double, long);
 static double  findnodequal(Project *, int, double, double, double, long);
-static double  noflowqual(Project *, int);
 static void    updatemassbalance(Project *, int, double, double, long);
 static int     selectnonstacknode(Project *, int, int *);
 
@@ -86,7 +86,9 @@ void transport(Project *pr, long tstep)
         for (alink = net->Adjlist[n]; alink != NULL; alink = alink->next)
         {
             // ... k is index of next link incident on node n
+            //     (skip stagnant links ignored by sortnodes)
             k = alink->link;
+            if (qual->FlowDir[k] == ZERO_FLOW) continue;
 
             // ... link has flow into node - add it to node's inflow
             //     (m is index of link's downstream node)
@@ -117,7 +119,9 @@ void transport(Project *pr, long tstep)
         for (alink = net->Adjlist[n]; alink != NULL; alink = alink->next)
         {
             // ... link k incident on node n has upstream node m equal to n
+            //     (skip stagnant links ignored by sortnodes)
             k = alink->link;
+            if (qual->FlowDir[k] == ZERO_FLOW) continue;
             m = net->Link[k].N1;
             if (qual->FlowDir[k] < 0) m = net->Link[k].N2;
             if (m == n)
@@ -220,8 +224,18 @@ double  findnodequal(Project *pr, int n, double volin,
         // ... new concen. is mass inflow / volume inflow
         if (volin > 0.0) qual->NodeQual[n] = massin / volin;
 
-        // ... if no inflow adjust quality for reaction in connecting pipes
-        else if (qual->Reactflag) qual->NodeQual[n] = noflowqual(pr, n);
+        // ... if no inflow, age or react the stationary node parcel directly
+        //     rather than averaging stagnant connecting pipes
+        else if (qual->Qualflag == AGE)
+        {
+            qual->NodeQual[n] += (double)tstep / 3600.0;
+        }
+        else if (qual->Reactflag)
+        {
+            double dc = bulkrate(pr, qual->NodeQual[n], qual->Kbulk,
+                                 qual->BulkOrder) * qual->Bucf * (double)tstep;
+            qual->NodeQual[n] = MAX(0.0, qual->NodeQual[n] + dc);
+        }
     }
 
     // Node is a tank - use its mixing model to update its quality
@@ -266,57 +280,6 @@ double  findnodequal(Project *pr, int n, double volin,
         return qual->SourceQual;
     }
     return qual->NodeQual[n];
-}
-
-
-double  noflowqual(Project *pr, int n)
-/*
-**--------------------------------------------------------------
-**   Input:   n = node index
-**   Output:  quality for node n
-**   Purpose: sets the quality for a junction node that has no
-**            inflow to the average of the quality in its
-**            adjoining link segments.
-**   Note:    this function is only used for reactive substances.
-**--------------------------------------------------------------
-*/
-{
-    Network *net = &pr->network;
-    Quality *qual = &pr->quality;
-
-    int k, inflow, kount = 0;
-    double c = 0.0;
-    FlowDirection dir;
-    Padjlist  alink;
-
-    // Examine each link incident on the node
-    for (alink = net->Adjlist[n]; alink != NULL; alink = alink->next)
-    {
-        // ... index of an incident link
-        k = alink->link;
-        dir = qual->FlowDir[k];
-
-        // Node n is link's downstream node - add quality
-        // of link's first segment to average
-        if (net->Link[k].N2 == n && dir >= 0) inflow = TRUE;
-        else if (net->Link[k].N1 == n && dir < 0)  inflow = TRUE;
-        else inflow = FALSE;
-        if (inflow == TRUE && qual->FirstSeg[k] != NULL)
-        {
-            c += qual->FirstSeg[k]->c;
-            kount++;
-        }
-
-        // Node n is link's upstream node - add quality
-        // of link's last segment to average
-        else if (inflow == FALSE && qual->LastSeg[k] != NULL)
-        {
-            c += qual->LastSeg[k]->c;
-            kount++;
-        }
-    }
-    if (kount > 0) c = c / (double)kount;
-    return c;
 }
 
 
