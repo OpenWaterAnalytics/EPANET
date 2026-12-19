@@ -332,10 +332,10 @@ int stepqual(Project *pr, long *tleft)
     int errcode = 0;
 
     tstep = time->Qstep;
-    do
+    while (!errcode && tstep > 0 && time->Qtime < time->Dur)
     {
-        // Set local time step to quality time step
-        dt = tstep;
+        // Set local time step to quality time step, capped at simulation end
+        dt = MIN(tstep, time->Dur - time->Qtime);
 
         // Find time step until next hydraulic event
         hstep = time->Htime - time->Qtime;
@@ -344,11 +344,14 @@ int stepqual(Project *pr, long *tleft)
         if (hstep < dt)
         {
             // ... adjust local time step to next hydraulic event
-            dt = hstep;
+            dt = MAX(0, hstep);
 
             // ... transport quality over local time step
-            if (qual->Qualflag != NONE) transport(pr, dt);
-            time->Qtime += dt;
+            if (dt > 0)
+            {
+                if (qual->Qualflag != NONE) transport(pr, dt);
+                time->Qtime += dt;
+            }
 
             // ... quit if running quality concurrently with hydraulics
             if (pr->hydraul.OpenHflag) break;
@@ -356,26 +359,31 @@ int stepqual(Project *pr, long *tleft)
             // ... otherwise call runqual() to update hydraulics
             errcode = runqual(pr, &t);
             time->Qtime = t;
+
+            // ... stop if hydraulics did not advance past current time
+            if (dt == 0 && time->Htime <= time->Qtime) break;
         }
 
         // Otherwise transport quality over current local time step
         else
         {
-            if (qual->Qualflag != NONE) transport(pr, dt);
-            time->Qtime += dt;
+            if (dt > 0)
+            {
+                if (qual->Qualflag != NONE) transport(pr, dt);
+                time->Qtime += dt;
+            }
         }
 
         // Reduce quality time step by local time step
         tstep -= dt;
         if (qual->OutOfMemory) errcode = 101;
-
-    } while (!errcode && tstep > 0);
+    }
 
     // Update mass balance ratio
     evalmassbalance(pr);
 
     // Update total simulation time left
-    *tleft = time->Dur - time->Qtime;
+    *tleft = MAX(0, time->Dur - time->Qtime);
 
     // If no more time steps remain
     if (!errcode && *tleft == 0)
@@ -491,6 +499,7 @@ double findsourcequal(Project *pr, int n, double volout, long tstep)
     if (source == NULL)    return 0.0;
     source->Smass = 0.0;
     if (source->C0 == 0.0) return 0.0;
+    if (tstep <= 0)        return 0.0;
     if (volout / tstep <= Q_STAGNANT) return 0.0;
 
     // Added source concentration depends on source type
