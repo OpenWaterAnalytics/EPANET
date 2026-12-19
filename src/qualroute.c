@@ -600,7 +600,7 @@ void initsegs(Project *pr)
 
         // Establish initial tank quality & volume
         k = net->Tank[j].Node;
-        c = net->Node[k].C0;
+        c = qual->NodeQual[k];
         v = net->Tank[j].V0;
 
         // Create one volume segment for entire tank
