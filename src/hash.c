@@ -69,6 +69,11 @@ int hashtable_insert(HashTable *ht, const char *key, int data)
     entry = (DataEntry *) malloc(sizeof(DataEntry));
     if (entry == NULL) return(0);
     entry->key = dupstr(key);
+    if (entry->key == NULL)
+    {
+        free(entry);
+        return 0;
+    }
     entry->data = data;
     entry->next = ht[i];
     ht[i] = entry;

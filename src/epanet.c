@@ -2650,6 +2650,17 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
     case EN_SOURCETYPE:
     case EN_SOURCEPAT:
         if (value < 0.0) return 209;
+        j = 0;
+        if (property == EN_SOURCEPAT)
+        {
+            j = ROUND(value);
+            if (j < 0 || j > nPats) return 205;
+        }
+        else if (property == EN_SOURCETYPE)
+        {
+            j = ROUND(value);
+            if (j < CONCEN || j > FLOWPACED) return 251;
+        }
         source = Node[index].S;
         if (source == NULL)
         {
@@ -2658,21 +2669,12 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
             source->Type = CONCEN;
             source->C0 = 0.0;
             source->Pat = 0;
+            source->Smass = 0.0;
             Node[index].S = source;
         }
         if (property == EN_SOURCEQUAL) source->C0 = value;
-        else if (property == EN_SOURCEPAT)
-        {
-            j = ROUND(value);
-            if (j < 0 || j > nPats) return 205;
-            source->Pat = j;
-        }
-        else // property == EN_SOURCETYPE
-        {
-            j = ROUND(value);
-            if (j < CONCEN || j > FLOWPACED) return 251;
-            else source->Type = (char)j;
-        }
+        else if (property == EN_SOURCEPAT) source->Pat = j;
+        else source->Type = (char)j;
         break;
 
     case EN_TANKLEVEL:
@@ -3017,7 +3019,7 @@ int DLLEXPORT EN_settankdata(EN_Project p, int index, double elev,
     if (diam < 0.0 || minvol < 0.0) return 209;
 
     // volume curve supplied
-    if (strlen(volcurve) > 0)
+    if (volcurve != NULL && strlen(volcurve) > 0)
     {
         for (i = 1; i <= net->Ncurves; i++)
         {
@@ -4755,6 +4757,8 @@ int DLLEXPORT EN_setvertices(EN_Project p, int index, double *x, double *y, int 
     // Check that link exists
     if (!p->Openflag) return 102;
     if (index <= 0 || index > net->Nlinks) return 204;
+    if (count < 0) return 251;
+    if (count > 0 && (x == NULL || y == NULL)) return 251;
     link = &net->Link[index];
 
     // Delete existing set of vertices
@@ -5190,6 +5194,7 @@ int DLLEXPORT EN_setpattern(EN_Project p, int index, double *values, int len)
     Network *net = &p->network;
 
     int j;
+    double *f;
     Spattern *Pattern = net->Pattern;
 
     // Check for valid arguments
@@ -5198,10 +5203,12 @@ int DLLEXPORT EN_setpattern(EN_Project p, int index, double *values, int len)
     if (values == NULL) return 205;
     if (len <= 0) return 202;
 
-    // Re-set number of time periods & reallocate memory for multipliers
+    // Reallocate memory for multipliers before updating pattern state
+    if ((size_t)len > (size_t)-1 / sizeof(double)) return 101;
+    f = (double *)realloc(Pattern[index].F, (size_t)len * sizeof(double));
+    if (f == NULL) return 101;
+    Pattern[index].F = f;
     Pattern[index].Length = len;
-    Pattern[index].F = (double *)realloc(Pattern[index].F, len * sizeof(double));
-    if (Pattern[index].F == NULL) return 101;
 
     // Load multipliers into pattern
     for (j = 0; j < len; j++) Pattern[index].F[j] = values[j];
