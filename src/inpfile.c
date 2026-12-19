@@ -17,6 +17,10 @@ Last Updated: 10/10/2026
 #include <math.h>
 #include <locale.h>
 
+#ifdef _WIN32
+#define snprintf _snprintf
+#endif
+
 #include "types.h"
 #include "funcs.h"
 #include "hash.h"
@@ -132,7 +136,7 @@ int saveinpfile(Project *pr, const char *fname)
     Quality *qual = &pr->quality;
     Times   *time = &pr->times;
 
-    int i, j, n;
+    int i, j, n, errcode = 0;
     double d, kc, ke, km, ucf;
     char s[MAXLINE + 1], s1[MAXLINE + 1], s2[MAXLINE + 1];
     char auxFname[MAXFNAME + 1];
@@ -148,11 +152,18 @@ int saveinpfile(Project *pr, const char *fname)
     Scontrol *control;
     Scurve *curve;
  
+    // Validate output file name
+    if (fname == NULL || fname[0] == '\0') return 302;
+
     // Copy auxiliary data from the input file to a scratch file
     // first, since fname may be the name of the input file
     getTmpName(auxFname);
     aux = fopen(auxFname, "w+t");
     if (aux != NULL) saveauxdata(pr, aux);
+    else if (parser->InpFname[0] != '\0' && strcomp(fname, parser->InpFname))
+    {
+        return 308;
+    }
 
     // Open the new text file
     if ((f = fopen(fname, "wt")) == NULL)
@@ -218,7 +229,7 @@ int saveinpfile(Project *pr, const char *fname)
         if (tank->A > 0.0)
         {
             node = &net->Node[tank->Node];
-            sprintf(s, " %-31s\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f",
+            snprintf(s, sizeof(s), " %-31s\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f\t%-12.4f",
                     node->ID, node->El * pr->Ucf[ELEV],
                     (tank->H0 - node->El) * pr->Ucf[ELEV],
                     (tank->Hmin - node->El) * pr->Ucf[ELEV],
@@ -446,6 +457,7 @@ int saveinpfile(Project *pr, const char *fname)
         "ID", "Multipliers");
     for (i = 1; i <= net->Npats; i++)
     {
+        if (net->Pattern[i].Length == 0) continue;
         if (net->Pattern[i].Comment) fprintf(f, "\n;%s", net->Pattern[i].Comment);
         for (j = 0; j < net->Pattern[i].Length; j++)
         {
@@ -461,9 +473,9 @@ int saveinpfile(Project *pr, const char *fname)
     for (i = 1; i <= net->Ncurves; i++)
     {
         curve = &net->Curve[i];
-        if (curve->Comment) fprintf(f, "\n;%s", curve->Comment);
         if (curve->Npts > 0)
         {
+            if (curve->Comment) fprintf(f, "\n;%s", curve->Comment);
             fprintf(f, "\n %-31s\t%-12.10g\t%-12.10g\t%s", curve->ID,
                 curve->X[0], curve->Y[0], CurveTypeTxt[curve->Type]);
             for (j = 1; j < curve->Npts; j++)
@@ -549,7 +561,7 @@ int saveinpfile(Project *pr, const char *fname)
     fprintf(f, s_RULES);
     for (i = 1; i <= net->Nrules; i++)
     {
-        fprintf(f, "\nRULE %s", pr->network.Rule[i].label);
+        fprintf(f, "\nRULE %s", quotestr(pr->network.Rule[i].label, s1));
         writerule(pr, f, i);  // see RULES.C
         if (pr->network.Rule[i].isEnabled == FALSE) fprintf(f, "\nDISABLED");
         fprintf(f, "\n");
@@ -719,9 +731,10 @@ int saveinpfile(Project *pr, const char *fname)
     {
         fprintf(f, "\n UNBALANCED          STOP");
     }
-    if (hyd->ExtraIter >= 0)
+    else
     {
-        fprintf(f, "\n UNBALANCED          CONTINUE %d", hyd->ExtraIter);
+        fprintf(f, "\n UNBALANCED          CONTINUE %d",
+                hyd->ExtraIter >= 0 ? hyd->ExtraIter : 0);
     }
 
     switch (qual->Qualflag)
@@ -912,10 +925,11 @@ int saveinpfile(Project *pr, const char *fname)
 
     // Close the new input file
     fprintf(f, "\n%s\n", s_END);
-    fclose(f);
+    if (ferror(f)) errcode = 308;
+    if (fclose(f) != 0) errcode = 308;
     
     // Give the thread back its previous locale
     restorenumericlocale(savedlocale);
     
-    return 0;
+    return errcode;
 }
