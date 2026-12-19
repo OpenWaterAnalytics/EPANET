@@ -90,8 +90,13 @@ void updateflowbalance(Project *pr, long hstep)
         
         // Accumulate emitter and leakage flow
         v = hyd->EmitterFlow[i];
-        flowBalance.emitterDemand += v;
-        flowBalance.totalOutflow += v;
+        if (v < 0.0)
+            flowBalance.totalInflow += (-v);
+        else
+        {
+            flowBalance.emitterDemand += v;
+            flowBalance.totalOutflow += v;
+        }
         v = hyd->LeakageFlow[i];
         flowBalance.leakageDemand += v;
         flowBalance.totalOutflow += v;
