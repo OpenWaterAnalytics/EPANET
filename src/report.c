@@ -61,8 +61,12 @@ int clearreport(Project *pr)
 */
 {
     Report *rpt = &pr->report;
-    if (rpt->RptFile == NULL) return 0;
-    if (freopen(rpt->Rpt1Fname, "w", rpt->RptFile) == NULL) return 303;
+    if (rpt->RptFile == NULL || rpt->RptFile == stdout) return 0;
+    if (freopen(rpt->Rpt1Fname, "w", rpt->RptFile) == NULL)
+    {
+        rpt->RptFile = NULL;
+        return 303;
+    }
     writelogo(pr);
     return 0;
 }
@@ -80,8 +84,15 @@ int copyreport(Project* pr, const char *filename)
     int c;
     Report *rpt = &pr->report;
 
-    // Check that project's report file exists
+    // Check destination name and that project's report file exists
+    if (filename == NULL || filename[0] == '\0') return 303;
     if (rpt->RptFile == NULL) return 0;
+    if (rpt->RptFile == stdout || rpt->Rpt1Fname[0] == '\0') return 303;
+    if (strcomp(filename, rpt->Rpt1Fname))
+    {
+        fflush(rpt->RptFile);
+        return 0;
+    }
 
     // Open the new destination file
     tfile = fopen(filename, "w");
@@ -544,9 +555,9 @@ void writeenergy(Project *pr)
         pump = &net->Pump[j];
         pumpenergystats(pr, j, &e);
         csum += e.TotalCost;
-        if (rpt->LineNum == (long)rpt->PageSize) writeheader(pr, ENERHDR, 1);
+        if (rpt->PageSize > 0 && rpt->LineNum >= (long)rpt->PageSize) writeheader(pr, ENERHDR, 1);
 
-        sprintf(s, "%-8s  %6.2f %6.2f %9.2f %9.2f %9.2f %9.2f",
+        snprintf(s, sizeof(s), "%-8s  %6.2f %6.2f %9.2f %9.2f %9.2f %9.2f",
             net->Link[pump->Link].ID, e.TimeOnLine,
             e.Efficiency, e.KwHrsPerFlow,
             e.KwHrs,      e.MaxKwatts,
@@ -582,6 +593,7 @@ int writeresults(Project *pr)
         nnv,          // # node variables reported on
         nlv;          // # link variables reported on
     int errcode = 0;
+    long savedHtime;
     Pfloat *x;        // Array of pointers to floats (i.e., a 2-D array)
     FILE *outFile = out->OutFile;
 
@@ -614,7 +626,11 @@ int writeresults(Project *pr)
     n = MAX((net->Nnodes + 1), (net->Nlinks + 1));
     x = (Pfloat *)calloc(m, sizeof(Pfloat));
     ERRCODE(MEMCHECK(x));
-    if (errcode) return errcode;
+    if (errcode)
+    {
+        if (outFile != NULL && outFile != out->OutFile) fclose(outFile);
+        return errcode;
+    }
     for (j = 0; j < m; j++)
     {
         x[j] = (REAL4 *)calloc(n, sizeof(REAL4));
@@ -624,6 +640,7 @@ int writeresults(Project *pr)
     {
         // Re-position output file & initialize report time
         fseek(outFile, out->OutOffset2, SEEK_SET);
+        savedHtime = time->Htime;
         time->Htime = time->Rstart;
 
         // For each reporting time:
@@ -633,18 +650,31 @@ int writeresults(Project *pr)
             // (Remember to offset x[j] by 1 because array is zero-based)
             for (j = DEMAND; j <= QUALITY; j++)
             {
-                fread((x[j - DEMAND]) + 1, sizeof(REAL4), net->Nnodes, outFile);
+                if (fread((x[j - DEMAND]) + 1, sizeof(REAL4), net->Nnodes, outFile) !=
+                    (size_t)net->Nnodes)
+                {
+                    errcode = 307;
+                    break;
+                }
             }
+            if (errcode) break;
             if (nnv > 0 && rpt->Nodeflag > 0) writenodetable(pr, x);
 
             // Read in link results & write link table
             for (j = FLOW; j <= FRICTION; j++)
             {
-                fread((x[j - FLOW]) + 1, sizeof(REAL4), net->Nlinks, outFile);
+                if (fread((x[j - FLOW]) + 1, sizeof(REAL4), net->Nlinks, outFile) !=
+                    (size_t)net->Nlinks)
+                {
+                    errcode = 307;
+                    break;
+                }
             }
+            if (errcode) break;
             if (nlv > 0 && rpt->Linkflag > 0) writelinktable(pr, x);
             time->Htime += time->Rstep;
         }
+        time->Htime = savedHtime;
     }
 
     // Close output file if it was opened here
@@ -694,7 +724,7 @@ void writenodetable(Project *pr, Pfloat *x)
              checklimits(rpt, y, ELEV, QUALITY))
         {
             // Check if new page needed
-            if (rpt->LineNum == (long)rpt->PageSize) writeheader(pr, NODEHDR, 1);
+            if (rpt->PageSize > 0 && rpt->LineNum >= (long)rpt->PageSize) writeheader(pr, NODEHDR, 1);
 
             // Add node ID and each reported field to string s
             sprintf(s, "%-15s", node->ID);
@@ -755,7 +785,7 @@ void writelinktable(Project *pr, Pfloat *x)
         if ((rpt->Linkflag == 1 || Link[i].Rpt) && checklimits(rpt, y, DIAM, FRICTION))
         {
             // Check if new page needed
-            if (rpt->LineNum == (long)rpt->PageSize) writeheader(pr, LINKHDR, 1);
+            if (rpt->PageSize > 0 && rpt->LineNum >= (long)rpt->PageSize) writeheader(pr, LINKHDR, 1);
 
             // Add link ID and each reported field to string s
             sprintf(s, "%-15s", Link[i].ID);
@@ -947,7 +977,7 @@ void writeline(Project *pr, const char *s)
     if (rpt->RptFile == NULL) return;
     if (rpt->Rptflag)
     {
-        if (rpt->LineNum == (long)rpt->PageSize)
+        if (rpt->PageSize > 0 && rpt->LineNum >= (long)rpt->PageSize)
         {
             rpt->PageNum++;
             if (fprintf(rpt->RptFile, FMT82, (int)rpt->PageNum, pr->Title[0]) < 0)
@@ -981,7 +1011,7 @@ void writerelerr(Project *pr, int iter, double relerr)
     }
     else
     {
-        sprintf(pr->Msg, FMT65, iter, relerr);
+        snprintf(pr->Msg, sizeof(pr->Msg), FMT65, iter, relerr);
         writeline(pr, pr->Msg);
     }
 }
@@ -1023,7 +1053,7 @@ void writestatchange(Project *pr, int k, char s1, char s2)
           default:
             break;
         }
-        sprintf(pr->Msg, FMT56, LinkTxt[Link[k].Type], Link[k].ID, setting);
+        snprintf(pr->Msg, sizeof(pr->Msg), FMT56, LinkTxt[Link[k].Type], Link[k].ID, setting);
         writeline(pr, pr->Msg);
         return;
     }
@@ -1471,14 +1501,14 @@ void writelimits(Project *pr, int j1, int j2)
     {
         if (rpt->Field[j].RptLim[LOW] < BIG)
         {
-            sprintf(pr->Msg, FMT47, rpt->Field[j].Name,
+            snprintf(pr->Msg, sizeof(pr->Msg), FMT47, rpt->Field[j].Name,
                     rpt->Field[j].RptLim[LOW],
                     rpt->Field[j].Units);
             writeline(pr, pr->Msg);
         }
         if (rpt->Field[j].RptLim[HI] > -BIG)
         {
-            sprintf(pr->Msg, FMT48, rpt->Field[j].Name,
+            snprintf(pr->Msg, sizeof(pr->Msg), FMT48, rpt->Field[j].Name,
             rpt->Field[j].RptLim[HI],
             rpt->Field[j].Units);
             writeline(pr, pr->Msg);
