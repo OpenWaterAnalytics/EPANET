@@ -1049,25 +1049,33 @@ int DLLEXPORT EN_geterror(int errcode, char *errmsg, int maxLen)
     char msg1[MAXMSG+1] = "";
     char msg2[MAXMSG+1] = "";
 
+    if (maxLen <= 0) return 251;
+
     switch (errcode)
     {
     case 1:
-        strncpy(errmsg, WARN1, maxLen);
+        strncpy(errmsg, WARN1, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     case 2:
-        strncpy(errmsg, WARN2, maxLen);
+        strncpy(errmsg, WARN2, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     case 3:
-        strncpy(errmsg, WARN3, maxLen);
+        strncpy(errmsg, WARN3, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     case 4:
-        strncpy(errmsg, WARN4, maxLen);
+        strncpy(errmsg, WARN4, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     case 5:
-        strncpy(errmsg, WARN5, maxLen);
+        strncpy(errmsg, WARN5, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     case 6:
-        strncpy(errmsg, WARN6, maxLen);
+        strncpy(errmsg, WARN6, maxLen - 1);
+        errmsg[maxLen - 1] = '\0';
         break;
     default:
         sprintf(msg1, "Error %d: ", errcode);
@@ -1893,9 +1901,14 @@ int DLLEXPORT EN_setqualtype(EN_Project p, int qualType, const char *chemName,
     if (qual->Qualflag == CHEM) // Chemical analysis
     {
         strncpy(qual->ChemName, chemName, MAXID);
+        qual->ChemName[MAXID] = '\0';
         strncpy(qual->ChemUnits, chemUnits, MAXID);
+        qual->ChemUnits[MAXID] = '\0';
         strncpy(rpt->Field[QUALITY].Units, qual->ChemUnits, MAXID);
-        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits, MAXID);
+        rpt->Field[QUALITY].Units[MAXID] = '\0';
+        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits,
+                MAXID - sizeof(t_PERDAY) + 1);
+        rpt->Field[REACTRATE].Units[MAXID - sizeof(t_PERDAY) + 1] = '\0';
         strcat(rpt->Field[REACTRATE].Units, t_PERDAY);
         ccf = 1.0 / LperFT3;
     }
