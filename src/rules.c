@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 
 #include "types.h"
 #include "funcs.h"
@@ -491,7 +492,7 @@ int writerule(Project *pr, FILE *f, int ruleIndex)
     
     // Write each premise clause to the file
     p = rule->Premises;
-    fprintf(f, "\nIF   ");
+    if (p) fprintf(f, "\nIF   ");
     while (p != NULL)
     {
         writepremise(p, f, net);
@@ -588,50 +589,51 @@ void updateruleunits(Project *pr, double dcf, double pcf, double hcf, double qcf
         p = net->Rule[i].Premises;
         while (p != NULL)
         {
-
-            switch (p->variable)
+            if (p->value != MISSING)
             {
-            case r_DEMAND:
-                p->value *= dcf;
-                break;
-
-            case r_HEAD:
-            case r_GRADE:
-                p->value *= hcf;
-                break;
-
-            case r_PRESSURE:
-                p->value *= pcf;
-                break;
-
-            case r_LEVEL:
-                p->value *= hcf;
-                break;
-
-            case r_FLOW:
-                p->value *= qcf;
-                break;
-
-            case r_SETTING:
-
-                switch (Link[p->index].Type)
+                switch (p->variable)
                 {
-                case PRV:
-                case PSV:
-                case PBV:
+                case r_DEMAND:
+                    p->value *= dcf;
+                    break;
+
+                case r_HEAD:
+                case r_GRADE:
+                    p->value *= hcf;
+                    break;
+
+                case r_PRESSURE:
                     p->value *= pcf;
                     break;
-                case FCV:
+
+                case r_LEVEL:
+                    p->value *= hcf;
+                    break;
+
+                case r_FLOW:
                     p->value *= qcf;
                     break;
+
+                case r_SETTING:
+
+                    switch (Link[p->index].Type)
+                    {
+                    case PRV:
+                    case PSV:
+                    case PBV:
+                        p->value *= pcf;
+                        break;
+                    case FCV:
+                        p->value *= qcf;
+                        break;
+                    default:
+                        break;
+                    }
+                    break;
+
                 default:
                     break;
                 }
-                break;
-            
-            default:
-                break;
-
             }
             p = p->next;
         }
@@ -827,17 +829,21 @@ int newpremise(Project *pr, int logop)
     x = MISSING;
     if (v == r_TIME || v == r_CLOCKTIME)
     {
-        if (parser->Ntokens == 6) x = hour(Tok[4], Tok[5]) * 3600.;
-        else                      x = hour(Tok[4], "") * 3600.;
-        if (x < 0.0) return 202;
-        x = floor(x + 0.5);  // whole seconds, e.g. 8:00:01 is 28800.999...
+        if (parser->Ntokens == 6) x = hour(Tok[4], Tok[5]);
+        else                      x = hour(Tok[4], "");
+        if (!(x >= 0.0 && x < (double)LONG_MAX / 7200.0)) return 202;
+        x = floor(x * 3600.0 + 0.5);  // whole seconds, e.g. 8:00:01 is 28800.999...
     }
     else if ((k = findmatch(Tok[parser->Ntokens - 1], Value)) > IS_NUMBER) s = k;
     else
     {
         if (!getfloat(Tok[parser->Ntokens - 1], &x))
         return (202);
-        if (v == r_FILLTIME || v == r_DRAINTIME) x = x * 3600.0;
+        if (v == r_FILLTIME || v == r_DRAINTIME)
+        {
+            x = x * 3600.0;
+            if (!isfinite(x)) return 202;
+        }
     }
 
     // Only a link has a status to compare with
@@ -1015,8 +1021,8 @@ int checktime(Project *pr, Spremise *p)
     }
     else if (p->variable == r_CLOCKTIME)
     {
-        t1 = (rules->Time1 + time->Tstart) % SECperDAY;
-        t2 = (time->Htime + time->Tstart) % SECperDAY;
+        t1 = ((rules->Time1 + time->Tstart) % SECperDAY + SECperDAY) % SECperDAY;
+        t2 = ((time->Htime + time->Tstart) % SECperDAY + SECperDAY) % SECperDAY;
     }
     else return (0);
 
@@ -1043,15 +1049,23 @@ int checktime(Project *pr, Spremise *p)
       case EQ:
       case NE:
         flag = FALSE;
-        if (t2 < t1) // E.g., 11:00 am to 1:00 am
+        if (p->variable == r_CLOCKTIME &&
+            time->Htime - rules->Time1 >= SECperDAY - 1)
         {
-            if (x >= t1 || x <= t2)
-            flag = TRUE;
+            if (x >= 0.0 && x <= (double)SECperDAY) flag = TRUE;
         }
         else
         {
-            if (x >= t1 && x <= t2)
-            flag = TRUE;
+            double tx = x;
+            if (p->variable == r_CLOCKTIME && tx == (double)SECperDAY) tx = 0.0;
+            if (t2 < t1) // E.g., 11:00 pm to 1:00 am
+            {
+                if (tx >= t1 || tx <= t2) flag = TRUE;
+            }
+            else
+            {
+                if (tx >= t1 && tx <= t2) flag = TRUE;
+            }
         }
         if (p->relop == EQ && flag == FALSE) return (0);
         if (p->relop == NE && flag == TRUE)  return (0);
@@ -1179,9 +1193,9 @@ int checkvalue(Project *pr, Spremise *p)
       case EQ: if (ABS(x - p->value) > tol) return 0; break;
       case NE: if (ABS(x - p->value) < tol) return 0; break;
       case LT: if (x > p->value + tol) return 0;      break;
-      case LE: if (x > p->value - tol) return 0;      break;
+      case LE: if (x > p->value + tol) return 0;      break;
       case GT: if (x < p->value - tol) return 0;      break;
-      case GE: if (x < p->value + tol) return 0;      break;
+      case GE: if (x < p->value - tol) return 0;      break;
     }
     return 1;
 }

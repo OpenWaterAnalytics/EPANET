@@ -5879,9 +5879,14 @@ int DLLEXPORT EN_addrule(EN_Project p, char *rule)
     char line2[MAXLINE+1];
     
     if (!p->Openflag) return 102;
+    if (rule == NULL) return 250;
 
     // Resize rules array
-    net->Rule = (Srule *)realloc(net->Rule, (net->Nrules + 2)*sizeof(Srule));
+    {
+        Srule *tmp = (Srule *)realloc(net->Rule, (net->Nrules + 2)*sizeof(Srule));
+        if (tmp == NULL) return 101;
+        net->Rule = tmp;
+    }
     rules->Errcode = 0;
     rules->RuleState = 6;  // = r_PRIORITY
     nrules = net->Nrules;
@@ -5929,6 +5934,15 @@ int DLLEXPORT EN_addrule(EN_Project p, char *rule)
 
         // Extract next line from the rule statement
         line = *nextline ? (nextline + 1) : NULL;
+    }
+
+    // Require a rule header with at least one premise and one THEN action
+    if (rules->Errcode == 0 &&
+        (net->Nrules == nrules ||
+         net->Rule[net->Nrules].Premises == NULL ||
+         net->Rule[net->Nrules].ThenActions == NULL))
+    {
+        rules->Errcode = 250;
     }
 
     // Delete new rule entry if there was an error
@@ -6092,16 +6106,20 @@ int DLLEXPORT EN_setpremise(EN_Project p, int ruleIndex, int premiseIndex,
     if (premise == NULL)  return 258;
  
     // Check the codes, and that the object exists and has the variable
-    if (logop < 1 || logop > 3) return 251;
+    if (logop < 1 || logop > 3 || (premiseIndex > 1 && logop == 1)) return 251;
     if (relop < EN_R_EQ || relop > EN_R_ABOVE) return 251;
     if (status < 0 || status > EN_R_IS_ACTIVE) return 251;
     if (status > 0 && object != EN_R_LINK) return 251;
+    if (!isfinite(value)) return 202;
     switch (object)
     {
     case EN_R_NODE:
         if (objIndex < 1 || objIndex > p->network.Nnodes) return 203;
         if (variable < EN_R_DEMAND || variable > EN_R_DRAINTIME) return 251;
         if (variable > EN_R_PRESSURE && variable < EN_R_FILLTIME) return 251;
+        if ((variable == EN_R_FILLTIME || variable == EN_R_DRAINTIME) &&
+            (objIndex <= p->network.Njuncs ||
+             p->network.Tank[objIndex - p->network.Njuncs].A == 0.0)) return 263;
         break;
     case EN_R_LINK:
         if (objIndex < 1 || objIndex > p->network.Nlinks) return 204;
@@ -6121,6 +6139,7 @@ int DLLEXPORT EN_setpremise(EN_Project p, int ruleIndex, int premiseIndex,
     premise->variable = variable;
     premise->relop = relop;
     premise->status = status;
+    if (!isfinite(value)) return 202;
     premise->value = value;
     return 0;
 }
@@ -6150,6 +6169,10 @@ int DLLEXPORT EN_setpremiseindex(EN_Project p, int ruleIndex, int premiseIndex,
     // Check that the object exists
     if (premise->object == EN_R_NODE &&
         (objIndex < 1 || objIndex > p->network.Nnodes)) return 203;
+    if (premise->object == EN_R_NODE &&
+        (premise->variable == EN_R_FILLTIME || premise->variable == EN_R_DRAINTIME) &&
+        (objIndex <= p->network.Njuncs ||
+         p->network.Tank[objIndex - p->network.Njuncs].A == 0.0)) return 263;
     if (premise->object == EN_R_LINK &&
         (objIndex < 1 || objIndex > p->network.Nlinks)) return 204;
 
@@ -6210,6 +6233,7 @@ int DLLEXPORT EN_setpremisevalue(EN_Project p, int ruleIndex, int premiseIndex, 
     premise = getpremise(premises, premiseIndex);
     if (premise == NULL) return 258;
 
+    if (!isfinite(value)) return 202;
     premise->value = value;
     return 0;
 }
@@ -6270,6 +6294,7 @@ int DLLEXPORT EN_setthenaction(EN_Project p, int ruleIndex, int actionIndex,
     if (linkIndex < 1 || linkIndex > p->network.Nlinks) return 204;
     if (setting == EN_MISSING &&
         (status < EN_R_IS_OPEN || status > EN_R_IS_ACTIVE)) return 251;
+    if (setting != EN_MISSING && (!isfinite(setting) || setting < 0.0)) return 202;
 
     action->link = linkIndex;
     action->status = status;
@@ -6333,6 +6358,7 @@ int DLLEXPORT EN_setelseaction(EN_Project p, int ruleIndex, int actionIndex,
   if (linkIndex < 1 || linkIndex > p->network.Nlinks) return 204;
   if (setting == EN_MISSING &&
       (status < EN_R_IS_OPEN || status > EN_R_IS_ACTIVE)) return 251;
+  if (setting != EN_MISSING && (!isfinite(setting) || setting < 0.0)) return 202;
 
   action->link = linkIndex;
   action->status = status;
@@ -6352,6 +6378,7 @@ int DLLEXPORT EN_setrulepriority(EN_Project p, int index, double priority)
 {
     if (!p->Openflag) return 102;
     if (index <= 0 || index > p->network.Nrules)  return 257;
+    if (!isfinite(priority)) return 202;
     p->network.Rule[index].priority = priority;
     return 0;
 }
@@ -6366,7 +6393,7 @@ int  DLLEXPORT EN_getruleenabled(EN_Project p, int index, int *enabled)
     if (!p->Openflag) 
         return 102;
     if (index <= 0 || index > net->Nrules) 
-        return 241;
+        return 257;
 
     rule = &net->Rule[index];
     *enabled = rule->isEnabled;
@@ -6385,7 +6412,7 @@ int  DLLEXPORT EN_setruleenabled(EN_Project p, int index, int enabled)
     if (!p->Openflag) 
         return 102;
     if (index <= 0 || index > net->Nrules) 
-        return 241;
+        return 257;
 
     rule = &net->Rule[index];
     rule->isEnabled = enabled;
