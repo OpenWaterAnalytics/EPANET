@@ -565,6 +565,13 @@ void tankmix2(Project *pr, int i, double vin, double win, double vnet)
         }
     }
 
+    // Tank volume unchanged, update mixing zone for pass-through inflow
+    else if (vin > 0.0)
+    {
+        mixzone->c = ((mixzone->c) * (mixzone->v) + win) /
+                     (mixzone->v + vin);
+    }
+
     // Update segment volumes
     if (vt > 0.0)
     {
@@ -584,7 +591,7 @@ void tankmix2(Project *pr, int i, double vin, double win, double vnet)
         else
         {
             stagzone->v = MAX(0.0, ((stagzone->v) - vt));
-            mixzone->v = vmz + vt + vnet;
+            mixzone->v = MAX(0.0, mixzone->v + vt + vnet);
         }
     }
     else
@@ -617,7 +624,7 @@ void tankmix3(Project *pr, int i, double vin, double win, double vnet)
     Quality *qual = &pr->quality;
 
     int k;
-    double vout, vseg, vover;
+    double vout, vreq, vseg, vover;
     double cin, vsum, wsum;
     Pseg seg;
     Stank *tank = &pr->network.Tank[i];
@@ -628,10 +635,19 @@ void tankmix3(Project *pr, int i, double vin, double win, double vnet)
     // Add new last segment for flow entering the tank
     if (vin > 0.0)
     {
-        // ... increase segment volume if inflow has same quality as segment
+        // ... reuse empty placeholder segment or merge within Ctol
         cin = win / vin;
         seg = qual->LastSeg[k];
-        if (fabs(seg->c - cin) < qual->Ctol) seg->v += vin;
+        if (seg->v == 0.0)
+        {
+            seg->c = cin;
+            seg->v = vin;
+        }
+        else if (fabs(seg->c - cin) < qual->Ctol)
+        {
+            seg->c = (seg->c * seg->v + win) / (seg->v + vin);
+            seg->v += vin;
+        }
 
         // ... otherwise add a new last segment to the tank
         else addseg(pr, k, vin, cin);
@@ -639,7 +655,8 @@ void tankmix3(Project *pr, int i, double vin, double win, double vnet)
 
     // Find volume leaving tank, including any overflow above Vmax
     vover = tankoverflow(tank, vnet);
-    vout = vin - vnet + vover;
+    vreq = vin - vnet + vover;
+    vout = vreq;
 
     // Withdraw outflow from first segment
     vsum = 0.0;
@@ -647,28 +664,33 @@ void tankmix3(Project *pr, int i, double vin, double win, double vnet)
     while (vout > 0.0)
     {
         seg = qual->FirstSeg[k];
-        if (seg == NULL)  break;
-        vseg = seg->v;            // Flow volume from leading seg
-        vseg = MIN(vseg, vout);
-        if (seg == qual->LastSeg[k]) vseg = vout;
+        if (seg == NULL) break;
+        vseg = MIN(seg->v, vout);           // Flow volume from leading seg
         vsum += vseg;
         wsum += (seg->c) * vseg;
         vout -= vseg;                       // Remaining flow volume
-        if (vout >= 0.0 && vseg >= seg->v)  // Seg used up
+        if (vseg >= seg->v)                 // Seg used up
         {
             if (seg->prev)
             {
                 qual->FirstSeg[k] = seg->prev;
                 seg->prev = qual->FreeSeg;
                 qual->FreeSeg = seg;
+                qual->MassBalance.segCount--;
+            }
+            else
+            {
+                seg->v = 0.0;
+                break;
             }
         }
-        else seg->v -= vseg;      // Remaining volume in segment
+        else seg->v -= vseg;                // Remaining volume in segment
     }
 
     // Use quality withdrawn from 1st segment
     // to represent overall quality of tank
-    if      (vsum > 0.0)                tank->C = wsum / vsum;
+    if      (vout > 0.0)                tank->C = wsum / vreq;
+    else if (vsum > 0.0)                tank->C = wsum / vsum;
     else if (qual->FirstSeg[k] == NULL) tank->C = 0.0;
     else                                tank->C = qual->FirstSeg[k]->c;
     
@@ -693,7 +715,7 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
     Quality *qual = &pr->quality;
 
     int k;
-    double cin, vsum, wsum, vseg, vover;
+    double cin, vreq, vsum, wsum, vseg, vover;
     Pseg seg;
     Stank *tank = &pr->network.Tank[i];
 
@@ -712,15 +734,23 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
     seg = qual->LastSeg[k];
     if (vnet > 0.0)
     {
-        // ... inflow quality is same as last segment's quality,
-        //     so just add inflow volume to last segment
-        if (fabs(seg->c - cin) < qual->Ctol) seg->v += vnet;
+        // ... reuse empty placeholder segment or merge within Ctol
+        if (seg->v == 0.0)
+        {
+            seg->c = cin;
+            seg->v = vnet;
+        }
+        else if (fabs(seg->c - cin) < qual->Ctol)
+        {
+            seg->c = (seg->c * seg->v + cin * vnet) / (seg->v + vnet);
+            seg->v += vnet;
+        }
 
         // ... otherwise add a new last segment with inflow quality
         else addseg(pr, k, vnet, cin);
 
-        // Update reported tank quality
-        tank->C = qual->LastSeg[k]->c;
+        // Update reported tank quality (any simultaneous outflow exits at cin)
+        tank->C = (vin > vnet) ? cin : qual->LastSeg[k]->c;
         
         // If tank overflows then remove overflow from leading segments
         if (vover > 0.0)
@@ -729,22 +759,26 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
             while (vover > 0.0)
             {
                 seg = qual->FirstSeg[k];
-                if (seg == NULL)  break;
-                vseg = seg->v;               // Flow volume from leading seg
-                vseg = MIN(vseg, vover);
-                if (seg == qual->LastSeg[k]) vseg = vover;
+                if (seg == NULL) break;
+                vseg = MIN(seg->v, vover);          // Flow volume from leading seg
                 wsum += (seg->c) * vseg;
-                vover -= vseg;              // Remaining flow volume
-                if (vover >= 0.0 && vseg >= seg->v)  // Seg used up
+                vover -= vseg;                      // Remaining flow volume
+                if (vseg >= seg->v)                 // Seg used up
                 {
                     if (seg->prev)
                     {
                         qual->FirstSeg[k] = seg->prev;
                         seg->prev = qual->FreeSeg;
                         qual->FreeSeg = seg;
+                        qual->MassBalance.segCount--;
+                    }
+                    else
+                    {
+                        seg->v = 0.0;
+                        break;
                     }
                 }
-                else seg->v -= vseg;   // Remaining volume in segment
+                else seg->v -= vseg;                // Remaining volume in segment
             }
             qual->MassBalance.outflow += wsum;
         }
@@ -753,6 +787,7 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
     // If tank emptying then remove last segments until vnet consumed
     else if (vnet < 0.0)
     {
+        vreq = vin - vnet;
         vsum = 0.0;
         wsum = 0.0;
         vnet = -vnet;
@@ -768,9 +803,7 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
             if (seg == NULL) break;
 
             // ... find volume to remove from it
-            vseg = seg->v;
-            vseg = MIN(vseg, vnet);
-            if (seg == qual->LastSeg[k]) vseg = vnet;
+            vseg = MIN(seg->v, vnet);
 
             // ... update total volume & mass removed
             vsum += vseg;
@@ -780,7 +813,7 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
             vnet -= vseg;
 
             // ... if no more volume left in current segment
-            if (vnet >= 0.0 && vseg >= seg->v)
+            if (vseg >= seg->v)
             {
                 // ... replace current segment with previous one
                 if (seg->prev)
@@ -788,6 +821,12 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
                     qual->FirstSeg[k] = seg->prev;
                     seg->prev = qual->FreeSeg;
                     qual->FreeSeg = seg;
+                    qual->MassBalance.segCount--;
+                }
+                else
+                {
+                    seg->v = 0.0;
+                    break;
                 }
             }
 
@@ -799,7 +838,15 @@ void tankmix4(Project *pr, int i, double vin, double win, double vnet)
         reversesegs(pr, k);
 
         // Reported tank quality is mixture of flow released and any inflow
-        tank->C = (wsum + win) / (vsum + vin);
+        if      (vnet > 0.0)       tank->C = (wsum + win) / vreq;
+        else if (vsum + vin > 0.0) tank->C = (wsum + win) / (vsum + vin);
+        else                       tank->C = 0.0;
+    }
+
+    // Tank volume unchanged, pass-through inflow exits directly at cin
+    else if (vin > 0.0)
+    {
+        tank->C = cin;
     }
 }
 
@@ -822,6 +869,6 @@ double tankoverflow(Stank *tank, double vnet)
     {
         vover = MAX(0.0, tank->Vq + vnet - tank->Vmax);
     }
-    tank->Vq += vnet - vover;
+    tank->Vq = MAX(0.0, tank->Vq + vnet - vover);
     return vover;
 }
