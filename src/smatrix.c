@@ -809,7 +809,7 @@ int  linsolve(Smatrix *sm, int n)
       // Apply the modifications accumulated
       // in 'temp' to column L(*,j)
       diagj = Aii[j] - diagj;
-      if (diagj <= 0.0)        // Check for ill-conditioning
+      if (!isfinite(diagj) || diagj <= 0.0)        // Check for ill-conditioning or NaN
       {
          return j;
       }
