@@ -292,6 +292,7 @@ int  pswitch(Project *pr)
     // Check each control statement
     for (i = 1; i <= net->Ncontrols; i++)
     {
+        if (!net->Control[i].isEnabled) continue;
         reset = 0;
         k = net->Control[i].Link;
         if (k <= 0) continue;
@@ -343,6 +344,15 @@ int  pswitch(Project *pr)
                 if (link->Type > PIPE)
                 {
                     hyd->LinkSetting[k] = net->Control[i].Setting;
+                }
+                if (link->Type == PCV)
+                {
+                    link->R = pcvlosscoeff(pr, k, hyd->LinkSetting[k]);
+                }
+                if (link->Type == PUMP && s <= CLOSED &&
+                    hyd->LinkStatus[k] == OPEN)
+                {
+                    resetpumpflow(pr, k);
                 }
                 if (rpt->Statflag == FULL)
                 {
