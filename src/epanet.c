@@ -4324,7 +4324,14 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
         if (Link[index].Type <= PIPE)
         {
             if (value <= 0.0) return 211;
-            Link[index].Len = value / Ucf[ELEV];
+            value /= Ucf[ELEV];
+            if (fabs(value - Link[index].Len) > TINY &&
+                (Link[index].LeakArea > 0.0 || Link[index].LeakExpan > 0.0) &&
+                hyd->OpenHflag)
+            {
+                hyd->LeakageChanged = TRUE;
+            }
+            Link[index].Len = value;
             resistcoeff(p, index);
         }
         break;
@@ -4346,6 +4353,10 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
             if (value < 0.0) return 211;
             Link[index].Km = 0.02517 * value / SQR(Link[index].Diam) /
                              SQR(Link[index].Diam);
+            if (Link[index].Type == PCV && hyd->OpenHflag)
+            {
+                Link[index].R = pcvlosscoeff(p, index, hyd->LinkSetting[index]);
+            }
         }
         break;
 
@@ -4503,6 +4514,11 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
             curveIndex = ROUND(value);
             if (curveIndex < 0 || curveIndex > net->Ncurves) return 206;
             net->Valve[findvalve(&p->network, index)].Curve = curveIndex;
+            if (hyd->OpenHflag &&
+                (curveIndex == 0 || net->Curve[curveIndex].Npts > 0))
+            {
+                Link[index].R = pcvlosscoeff(p, index, hyd->LinkSetting[index]);
+            }
         }
         break;
 
