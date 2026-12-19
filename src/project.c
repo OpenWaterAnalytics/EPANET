@@ -358,6 +358,7 @@ void initpointers(Project *pr)
     pr->network.Adjlist = NULL;
     pr->network.NodeHashTable = NULL;
     pr->network.LinkHashTable = NULL;
+    pr->network.CurveHashTable = NULL;
 
     pr->hydraul.smatrix.Aii = NULL;
     pr->hydraul.smatrix.Aij = NULL;
@@ -566,6 +567,10 @@ void freedata(Project *pr)
     if (pr->network.LinkHashTable != NULL)
     {
         hashtable_free(pr->network.LinkHashTable);
+    }
+    if (pr->network.CurveHashTable != NULL)
+    {
+        hashtable_free(pr->network.CurveHashTable);
     }
 }
 
@@ -1097,16 +1102,12 @@ int findcurve(Network *network, const char *id)
 **  Input:   id = data curve ID
 **  Output:  none
 **  Returns: data curve index, or 0 if curve not found
-**  Purpose: finds index of data curve given its ID
+**  Purpose: uses hash table to find index of data curve given its ID
 **----------------------------------------------------------------
 */
 {
-    int i;
-    for (i = 1; i <= network->Ncurves; i++)
-    {
-        if (strcmp(id, network->Curve[i].ID) == 0) return i;
-    }
-    return 0;
+    if (network->CurveHashTable == NULL) return NOTFOUND;
+    return (hashtable_find(network->CurveHashTable, id));
 }
 
 void assigncurvetypes(Network *network)

@@ -2999,7 +2999,7 @@ int DLLEXPORT EN_settankdata(EN_Project p, int index, double elev,
 {
     Network *net = &p->network;
 
-    int i, j, n, curveIndex = 0;
+    int j, n, curveIndex = 0;
     double *Ucf = p->Ucf;
     double area, minVolume;
     Stank *Tank = net->Tank;
@@ -3019,14 +3019,7 @@ int DLLEXPORT EN_settankdata(EN_Project p, int index, double elev,
     // volume curve supplied
     if (strlen(volcurve) > 0)
     {
-        for (i = 1; i <= net->Ncurves; i++)
-        {
-            if (strcmp(volcurve, net->Curve[i].ID) == 0)
-            {
-                curveIndex = i;
-                break;
-            }
-        }
+        curveIndex = findcurve(net, volcurve);
         if (curveIndex == 0) return 206;
         curve = &net->Curve[curveIndex];
         if (!validtankcurve(curve)) return 228;
@@ -5226,7 +5219,7 @@ int DLLEXPORT EN_addcurve(EN_Project p, const char *id)
     Network *net = &p->network;
 
     int i, n, err = 0;
-    Scurve *curve;
+    Scurve *curves, *curve;
 
     // Check if a curve with same id already exists
     if (!p->Openflag) return 102;
@@ -5237,11 +5230,14 @@ int DLLEXPORT EN_addcurve(EN_Project p, const char *id)
 
     // Expand the array of curves
     n = net->Ncurves + 1;
-    net->Curve = (Scurve *) realloc(net->Curve, (n + 1) * sizeof(Scurve));
+    curves = (Scurve *) realloc(net->Curve, (n + 1) * sizeof(Scurve));
+    if (curves == NULL) return 101;
+    net->Curve = curves;
 
     // Set the properties of the new curve
     curve = &net->Curve[n];
-    strcpy(curve->ID, id);
+    strncpy(curve->ID, id, MAXID);
+    curve->ID[MAXID] = '\0';
     curve->Comment = NULL;
     curve->Capacity = 1;
     curve->Npts = 1;
@@ -5258,6 +5254,14 @@ int DLLEXPORT EN_addcurve(EN_Project p, const char *id)
 
     // Abort if memory allocation error
     if (err)
+    {
+        free(curve->X);
+        free(curve->Y);
+        return 101;
+    }
+
+    // Insert into curve hash table only after allocations succeed
+    if (!hashtable_insert(net->CurveHashTable, curve->ID, n))
     {
         free(curve->X);
         free(curve->Y);
@@ -5289,7 +5293,7 @@ int  DLLEXPORT EN_deletecurve(EN_Project p, int index)
     if (p->hydraul.OpenHflag || p->quality.OpenQflag) return 262;
 
     // Check that curve exists
-    if (index < 1 || index > p->network.Ncurves) return 205;
+    if (index < 1 || index > p->network.Ncurves) return 206;
 
     // A tank that uses the curve becomes a cylinder with the curve's
     // nominal area, so its volumes must be updated (see EN_TANKDIAM)
@@ -5306,13 +5310,20 @@ int  DLLEXPORT EN_deletecurve(EN_Project p, int index)
     // Adjust references by other objects to curves
     adjustcurves(net, index);
 
+    // Remove curve from its hash table before shifting array entries
+    hashtable_delete(net->CurveHashTable, net->Curve[index].ID);
+
     // Free the curve's data arrays
     FREE(net->Curve[index].X);
     FREE(net->Curve[index].Y);
     FREE(net->Curve[index].Comment);
 
     // Shift the entries in the network's Curve array
-    for (i = index; i < net->Ncurves; i++) net->Curve[i] = net->Curve[i + 1];
+    for (i = index; i < net->Ncurves; i++)
+    {
+        net->Curve[i] = net->Curve[i + 1];
+        hashtable_update(net->CurveHashTable, net->Curve[i].ID, i);
+    }
     net->Ncurves--;
     parser->MaxCurves--;
     return 0;
@@ -5359,19 +5370,23 @@ int DLLEXPORT EN_setcurveid(EN_Project p, int index, const char *id)
 **----------------------------------------------------------------
 */
 {
-    int i;
+    int existing;
 
     if (!p->Openflag) return 102;
-    if (index < 1 || index > p->network.Ncurves) return 205;
+    if (index < 1 || index > p->network.Ncurves) return 206;
 
     // Check if id name contains invalid characters
     if (!namevalid(id)) return 252;
 
-    for (i = 1; i <= p->network.Ncurves; i++)
-    {
-        if (i != index && strcmp(id, p->network.Curve[i].ID) == 0) return 215;
-    }
-    strcpy(p->network.Curve[index].ID, id);
+    existing = findcurve(&p->network, id);
+    if (existing > 0 && existing != index) return 215;
+    if (existing == index) return 0;
+
+    hashtable_delete(p->network.CurveHashTable, p->network.Curve[index].ID);
+    strncpy(p->network.Curve[index].ID, id, MAXID);
+    p->network.Curve[index].ID[MAXID] = '\0';
+    if (!hashtable_insert(p->network.CurveHashTable, p->network.Curve[index].ID, index))
+        return 101;
     return 0;
 }
 
