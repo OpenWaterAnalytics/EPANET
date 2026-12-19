@@ -277,8 +277,10 @@ void headlosscoeffs(Project *pr)
         case FCV:
         case PRV:
         case PSV:
-            if (hyd->LinkSetting[k] == MISSING) valvecoeff(pr, k);
+            if (hyd->LinkSetting[k] == MISSING ||
+                hyd->LinkStatus[k] != ACTIVE) valvecoeff(pr, k);
             else hyd->P[k] = 0.0;
+            break;
         }
     }
 }
@@ -417,38 +419,118 @@ void  valvecoeffs(Project *pr)
     Network *net = &pr->network;
     Hydraul *hyd = &pr->hydraul;
 
-    int i, k, n1, n2;
+    int i, j, k, n1, n2, nactive, remaining, src, other_k, other_dst;
+    int picked, blocked;
     Slink *link;
     Svalve *valve;
 
-    // Examine each valve
+    // First pass: process active FCVs (flows fixed by setting) so active PRVs
+    // and PSVs at shared nodes see the updated Xflow. Non-active valves were
+    // already included by linkcoeffs().
+    nactive = 0;
     for (i = 1; i <= net->Nvalves; i++)
     {
-        // Find valve's link index
         valve = &net->Valve[i];
         k = valve->Link;
-
-        // Coeffs. for fixed status valves have already been computed
         if (hyd->LinkSetting[k] == MISSING) continue;
-
-        // Start & end nodes of valve's link
+        if (hyd->LinkStatus[k] != ACTIVE) continue;
         link = &net->Link[k];
-        n1 = link->N1;
-        n2 = link->N2;
-
-        // Call valve-specific function
-        switch (link->Type)
+        if (link->Type == FCV)
         {
-        case PRV:
-            prvcoeff(pr, k, n1, n2);
-            break;
-        case PSV:
-            psvcoeff(pr, k, n1, n2);
-            break;
-        case FCV:
-            fcvcoeff(pr, k, n1, n2);
-            break;
-        default:   continue;
+            fcvcoeff(pr, k, link->N1, link->N2);
+        }
+        else if (link->Type == PRV || link->Type == PSV)
+        {
+            nactive++;
+        }
+    }
+
+    // Second pass: process active PRVs and PSVs in dependency order so a valve
+    // that transfers flow into/out of a shared node updates Xflow before a
+    // valve regulating pressure at that node reads Xflow. Processed valves are
+    // temporarily marked with hyd->P[k] = -1.0 (active PRVs/PSVs enter with
+    // hyd->P[k] == 0.0).
+    remaining = nactive;
+    while (remaining > 0)
+    {
+        picked = 0;
+        for (i = 1; i <= net->Nvalves; i++)
+        {
+            valve = &net->Valve[i];
+            k = valve->Link;
+            if (hyd->LinkSetting[k] == MISSING) continue;
+            if (hyd->LinkStatus[k] != ACTIVE) continue;
+            if (hyd->P[k] != 0.0) continue;
+            link = &net->Link[k];
+            if (link->Type != PRV && link->Type != PSV) continue;
+
+            blocked = 0;
+            if (remaining > 1)
+            {
+                src = (link->Type == PRV) ? link->N2 : link->N1;
+                for (j = 1; j <= net->Nvalves; j++)
+                {
+                    if (j == i) continue;
+                    other_k = net->Valve[j].Link;
+                    if (hyd->LinkSetting[other_k] == MISSING) continue;
+                    if (hyd->LinkStatus[other_k] != ACTIVE) continue;
+                    if (hyd->P[other_k] != 0.0) continue;
+                    if (net->Link[other_k].Type == PRV)
+                        other_dst = net->Link[other_k].N1;
+                    else if (net->Link[other_k].Type == PSV)
+                        other_dst = net->Link[other_k].N2;
+                    else continue;
+                    if (other_dst == src)
+                    {
+                        blocked = 1;
+                        break;
+                    }
+                }
+            }
+            if (!blocked)
+            {
+                n1 = link->N1;
+                n2 = link->N2;
+                if (link->Type == PRV) prvcoeff(pr, k, n1, n2);
+                else                   psvcoeff(pr, k, n1, n2);
+                hyd->P[k] = -1.0;
+                remaining--;
+                picked = 1;
+            }
+        }
+        // Break any remaining dependency cycle in input order
+        if (!picked)
+        {
+            for (i = 1; i <= net->Nvalves; i++)
+            {
+                k = net->Valve[i].Link;
+                if (hyd->LinkSetting[k] == MISSING) continue;
+                if (hyd->LinkStatus[k] != ACTIVE) continue;
+                if (hyd->P[k] != 0.0) continue;
+                link = &net->Link[k];
+                if (link->Type != PRV && link->Type != PSV) continue;
+                n1 = link->N1;
+                n2 = link->N2;
+                if (link->Type == PRV) prvcoeff(pr, k, n1, n2);
+                else                   psvcoeff(pr, k, n1, n2);
+                hyd->P[k] = -1.0;
+                remaining--;
+                break;
+            }
+        }
+    }
+
+    // Restore hyd->P[k] = 0.0 for processed active PRVs and PSVs
+    if (nactive > 0)
+    {
+        for (i = 1; i <= net->Nvalves; i++)
+        {
+            k = net->Valve[i].Link;
+            link = &net->Link[k];
+            if ((link->Type == PRV || link->Type == PSV) && hyd->P[k] < 0.0)
+            {
+                hyd->P[k] = 0.0;
+            }
         }
     }
 }
@@ -1127,6 +1209,7 @@ void  prvcoeff(Project *pr, int k, int n1, int n2)
         if (hyd->Xflow[n2] < 0.0)
         {
             sm->F[i] += hyd->Xflow[n2];
+            hyd->Xflow[n1] += hyd->Xflow[n2];
         }
         return;
     }
@@ -1179,6 +1262,7 @@ void  psvcoeff(Project *pr, int k, int n1, int n2)
         if (hyd->Xflow[n1] > 0.0)
         {
             sm->F[j] += hyd->Xflow[n1];
+            hyd->Xflow[n2] += hyd->Xflow[n1];
         }
         sm->Aij[sm->Ndx[k]] -= 1.0 / CBIG;             // Preserve connectivity
         sm->Aii[j] += 1.0 / CBIG;

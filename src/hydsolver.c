@@ -259,7 +259,7 @@ int  badvalve(Project *pr, int n)
                     return 1;
                 }
             }
-            return 0;
+            continue;
         }
     }
     return 0;
