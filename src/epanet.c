@@ -2758,7 +2758,7 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
         //       One should instead set a value for EN_TANKDIAM.
         i = ROUND(value);                          // curve index
         if (i <= 0 ||
-            i > net->Ncurves) return 205;          // invalid curve index
+            i > net->Ncurves) return 206;          // invalid curve index
         if (index <= nJuncs) return 263;           // node not a tank
         j = index - nJuncs;                        // tank index
         if (Tank[j].A == 0.0) return 263;          // tank is a reservoir
@@ -3184,6 +3184,7 @@ int  DLLEXPORT EN_adddemand(EN_Project p, int nodeIndex, double baseDemand,
     // Check for valid arguments
     if (!p->Openflag) return 102;
     if (nodeIndex <= 0 || nodeIndex > p->network.Nnodes) return 203;
+    if (!isfinite(baseDemand)) return 209;
     if (demandPattern && strlen(demandPattern) > 0)
     {
         if (EN_getpatternindex(p, demandPattern, &patIndex) > 0) return 205;
@@ -3365,6 +3366,7 @@ int DLLEXPORT EN_setbasedemand(EN_Project p, int nodeIndex, int demandIndex,
     // Check for valid arguments
     if (!p->Openflag) return 102;
     if (nodeIndex <= 0 || nodeIndex > p->network.Nnodes) return 203;
+    if (!isfinite(baseDemand)) return 209;
 
     // Locate target demand in node's demands list
     d = finddemand(p->network.Node[nodeIndex].D, demandIndex);
@@ -4472,7 +4474,7 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
         if (Link[index].Type == PUMP)
         {
             curveIndex = ROUND(value);
-            if (curveIndex < 0 || curveIndex > net->Ncurves) return 205;
+            if (curveIndex < 0 || curveIndex > net->Ncurves) return 206;
             pumpIndex = findpump(&p->network, index);
             net->Pump[pumpIndex].Ecurve = curveIndex;
         }
@@ -4937,8 +4939,10 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
     int err = 0;
     int i;
     int len = 0;
+    int added = 0;
     double value;
     double *values = NULL;
+    double *tmp;
     int CHUNK = 50;
 
     if (!p->Openflag) return 102;
@@ -4946,17 +4950,7 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
     file = fopen(filename, "r");
     if (file == NULL) return 302;
 
-    // Add a new pattern or use an existing pattern.
-    err = EN_getpatternindex(p, id, &i);
-    if (err == 205) {
-        if ((err = EN_addpattern(p, id)) != 0) {
-            fclose(file);
-            return err;
-        }
-        i = p->network.Npats;
-    }
-
-    // Read pattern values
+    // Read pattern values before creating or modifying the pattern
     while (fgets(line, sizeof(line), file) != NULL) {
     
         // Skip lines that don't contain valid numbers
@@ -4966,21 +4960,44 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
         
         // Resize multiplier array if it's full
         if (len % CHUNK == 0) {
-            values = (double *) realloc(values, (len + CHUNK) * sizeof(double));
+            tmp = (double *) realloc(values, (len + CHUNK) * sizeof(double));
 
             // Abort if memory allocation error
-            if (values == NULL) {
+            if (tmp == NULL) {
+                free(values);
                 fclose(file);
                 return 101; 
             }
+            values = tmp;
         }
         values[len] = value;
         len++;
     }
     fclose(file);
+
+    if (len == 0) {
+        free(values);
+        return 202;
+    }
+
+    // Add a new pattern or use an existing pattern.
+    err = EN_getpatternindex(p, id, &i);
+    if (err == 205) {
+        if ((err = EN_addpattern(p, id)) != 0) {
+            free(values);
+            return err;
+        }
+        i = p->network.Npats;
+        added = 1;
+    }
+    else if (err != 0) {
+        free(values);
+        return err;
+    }
     
     // Transfer multipliers to pattern
     err = EN_setpattern(p, i, values, len);
+    if (err != 0 && added) EN_deletepattern(p, i);
     free(values);    
     return err;
 }
@@ -5462,13 +5479,14 @@ int DLLEXPORT EN_setcurvevalue(EN_Project p, int curveIndex, int pointIndex,
     Network *net = &p->network;
     Scurve *curve;
     double x1 = -1.e37, x2 = 1.e37;
-    int n;
+    int n, errcode;
     
     // Check for valid input
     if (!p->Openflag) return 102;
     if (curveIndex <= 0 || curveIndex > net->Ncurves) return 206;
     curve = &net->Curve[curveIndex];
     if (pointIndex <= 0) return 251;
+    if (!isfinite(x) || !isfinite(y)) return 202;
 
     // A point index past the end of the curve adds a new last point
     if (pointIndex > curve->Npts) pointIndex = curve->Npts + 1;
@@ -5504,6 +5522,18 @@ int DLLEXPORT EN_setcurvevalue(EN_Project p, int curveIndex, int pointIndex,
         net->Tank[n].Vmin = tankvolume(p, n, net->Tank[n].Hmin);
         net->Tank[n].V0 = tankvolume(p, n, net->Tank[n].H0);
         net->Tank[n].Vmax = tankvolume(p, n, net->Tank[n].Hmax);
+    }
+
+    // If the hydraulic solver is open, update the coefficients
+    // of pumps that use the curve (otherwise EN_openH does this)
+    if (p->hydraul.OpenHflag)
+    {
+        for (n = 1; n <= net->Npumps; n++)
+        {
+            if (net->Pump[n].Hcurve != curveIndex) continue;
+            errcode = updatepumpparams(p, n);
+            if (errcode) return errcode;
+        }
     }
     return 0;
 }
@@ -5579,8 +5609,12 @@ int DLLEXPORT EN_setcurve(EN_Project p, int index, double *xValues,
         }
     }
 
-    // Check that x values are increasing
-    for (j = 1; j < nPoints; j++) if (xValues[j-1] >= xValues[j]) return 230;
+    // Check that x and y values are finite and x values are increasing
+    for (j = 0; j < nPoints; j++)
+    {
+        if (!isfinite(xValues[j]) || !isfinite(yValues[j])) return 202;
+        if (j > 0 && !(xValues[j-1] < xValues[j])) return 230;
+    }
 
     // Expand size of curve's data arrays if need be
     curve = &net->Curve[index];
