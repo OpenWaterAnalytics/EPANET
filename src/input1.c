@@ -464,7 +464,10 @@ void initunits(Project *pr)
     {
         ccf = 1.0 / LperFT3;
         strncpy(rpt->Field[QUALITY].Units, qual->ChemUnits, MAXID);
-        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits, MAXID);
+        rpt->Field[QUALITY].Units[MAXID] = '\0';
+        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits,
+                MAXID - sizeof(t_PERDAY) + 1);
+        rpt->Field[REACTRATE].Units[MAXID - sizeof(t_PERDAY) + 1] = '\0';
         strcat(rpt->Field[REACTRATE].Units, t_PERDAY);
     }
     else if (qual->Qualflag == AGE) strcpy(rpt->Field[QUALITY].Units, u_HOURS);

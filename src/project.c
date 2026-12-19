@@ -1831,6 +1831,7 @@ void writewin(void(*vp)(char *), char *s)
     if (vp != NULL)
     {
         strncpy(progmsg, s, MAXMSG);
+        progmsg[MAXMSG] = '\0';
         vp(progmsg);
     }
 }

@@ -91,9 +91,9 @@ int netsize(Project *pr)
         skiprestofline(parser->InFile, line);
 
         // Skip blank lines & those beginning with a comment
-        tok = strtok(line, SEPSTR);
-        if (tok == NULL) continue;
-        if (*tok == ';') continue;
+        parser->Ntokens = gettokens(line, parser->Tok, MAXTOKS, parser->Comment);
+        if (parser->Ntokens == 0) continue;
+        tok = parser->Tok[0];
 
         // Check if line begins with a new section heading
         if (tok[0] == '[')
@@ -440,6 +440,7 @@ int addpattern(Network *network, char *id)
     // Initialize the pattern
     pattern = &network->Pattern[network->Npats];
     strncpy(pattern->ID, id, MAXID);
+    pattern->ID[MAXID] = '\0';
     pattern->Comment = NULL;
     pattern->Length = 0;
     pattern->F = NULL;
@@ -474,6 +475,7 @@ int addcurve(Network *network, char *id)
     // Initialize the curve
     curve = &network->Curve[network->Ncurves];
     strncpy(curve->ID, id, MAXID);
+    curve->ID[MAXID] = '\0';
     curve->Type = GENERIC_CURVE;
     curve->Comment = NULL;
     curve->Capacity = 0;
@@ -797,7 +799,11 @@ void inperrmsg(Project *pr, int err, int sect, char *line)
 
     // Get token associated with input error
     // (cut short if needed: a token can be up to MAXLINE characters long)
-    if (parser->ErrTok >= 0) strncpy(tok, parser->Tok[parser->ErrTok], MAXMSG);
+    if (parser->ErrTok >= 0)
+    {
+        strncpy(tok, parser->Tok[parser->ErrTok], MAXMSG);
+        tok[MAXMSG] = '\0';
+    }
     else strcpy(tok, "");
 
     // write error message to report file

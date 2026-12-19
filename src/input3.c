@@ -1086,6 +1086,7 @@ int sourcedata(Project *pr)
     else i = 1;
 
     // Parse source quality
+    if (n <= i) return 201;
     if (!getfloat(parser->Tok[i], &c0))
     {
         if (i == 1) return setError(parser, i, 213);
