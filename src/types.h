@@ -864,7 +864,8 @@ typedef struct {
     *LastSeg;              // Last (upstream) segment in each pipe
 
   FlowDirection
-    *FlowDir;              // Flow direction for each pipe
+    *FlowDir,              // Flow direction for each pipe
+    *LastFlowDir;          // Last nonzero flow direction for each pipe
 
   SmassBalance
     MassBalance;           // Mass balance components

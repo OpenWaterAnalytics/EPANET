@@ -84,6 +84,7 @@ int openqual(Project *pr)
     // Allocate arrays for link flow direction & reaction rates
     n = net->Nlinks + 1;
     qual->FlowDir = (FlowDirection *)calloc(n, sizeof(FlowDirection));
+    qual->LastFlowDir = (FlowDirection *)calloc(n, sizeof(FlowDirection));
     qual->PipeRateCoeff = (double *)calloc(n, sizeof(double));
 
     // Allocate arrays used for volume segments in links & tanks
@@ -96,6 +97,7 @@ int openqual(Project *pr)
     qual->SortedNodes = (int *)calloc(n, sizeof(int));
 
     ERRCODE(MEMCHECK(qual->FlowDir));
+    ERRCODE(MEMCHECK(qual->LastFlowDir));
     ERRCODE(MEMCHECK(qual->PipeRateCoeff));
     ERRCODE(MEMCHECK(qual->FirstSeg));
     ERRCODE(MEMCHECK(qual->LastSeg));
@@ -166,12 +168,20 @@ int initqual(Project *pr)
     // Reset memory pool used for pipe & tank segments
     qual->FreeSeg = NULL;
     mempool_reset(qual->SegPool);
+    qual->MassBalance.segCount = 0;
 
     // Create initial set of pipe & tank segments
     initsegs(pr);
 
-    // Initialize link flow direction indicator
-    for (i = 1; i <= net->Nlinks; i++) qual->FlowDir[i] = ZERO_FLOW;
+    // Initialize link flow direction indicators
+    for (i = 1; i <= net->Nlinks; i++)
+    {
+        qual->FlowDir[i] = ZERO_FLOW;
+        qual->LastFlowDir[i] = ZERO_FLOW;
+    }
+
+    // Initialize topological node order for networks starting at zero flow
+    for (i = 1; i <= net->Nnodes; i++) qual->SortedNodes[i] = i;
 
     // Initialize avg. reaction rates
     qual->Wbulk = 0.0;
@@ -186,7 +196,6 @@ int initqual(Project *pr)
     qual->MassBalance.reacted = 0.0;
     qual->MassBalance.final = 0.0;
     qual->MassBalance.ratio = 0.0;
-    qual->MassBalance.segCount = 0;
     return errcode;
 }
 
@@ -413,6 +422,7 @@ int closequal(Project *pr)
         FREE(qual->LastSeg);
         FREE(qual->PipeRateCoeff);
         FREE(qual->FlowDir);
+        FREE(qual->LastFlowDir);
         FREE(qual->SortedNodes);
     }
 
@@ -687,8 +697,12 @@ int flowdirchanged(Project *pr)
         // Indicate if flow is negligible
         if (fabs(q) < Q_STAGNANT) newdir = 0;
 
-        // Reverse link's volume segments if flow direction changes sign
-        if (newdir * olddir < 0) reversesegs(pr, k);
+        // Reverse link's volume segments if nonzero flow direction changes sign
+        if (newdir != ZERO_FLOW)
+        {
+            if (newdir * qual->LastFlowDir[k] < 0) reversesegs(pr, k);
+            qual->LastFlowDir[k] = newdir;
+        }
 
         // If flow direction changes either sign or magnitude then set
         // result to true (e.g., if a link's positive flow becomes
