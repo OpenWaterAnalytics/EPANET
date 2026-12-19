@@ -898,7 +898,8 @@ typedef struct {
   Srule    *Rule;          // Rule-based controls array
   HashTable
     *NodeHashTable,        // Hash table for Node ID names
-    *LinkHashTable;        // Hash table for Link ID names
+    *LinkHashTable,        // Hash table for Link ID names
+    *CurveHashTable;       // Hash table for Curve ID names
   Padjlist *Adjlist;       // Node adjacency lists
 
 } Network;
