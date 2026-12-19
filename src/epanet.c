@@ -5532,6 +5532,7 @@ int DLLEXPORT EN_getcurve(EN_Project p, int index, char *id, int *nPoints,
     if (xValues == NULL || yValues == NULL) return 206;
     curve = &p->network.Curve[index];
     strncpy(id, curve->ID, MAXID);
+    id[MAXID] = '\0';
     *nPoints = curve->Npts;
     for (i = 0; i < curve->Npts; i++)
     {
