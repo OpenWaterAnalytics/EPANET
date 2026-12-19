@@ -667,7 +667,7 @@ int  hasconverged(Project *pr, double *relerr, Hydbalance *hbal)
     Hydraul *hyd = &pr->hydraul;
     
     // Check that total relative flow change is small enough
-    if (*relerr > hyd->Hacc) return 0;
+    if (!(*relerr <= hyd->Hacc)) return 0;
 
     // Find largest head loss error and absolute flow change
     checkhydbalance(pr, hbal);
@@ -678,9 +678,9 @@ int  hasconverged(Project *pr, double *relerr, Hydbalance *hbal)
     
     // Check that head loss error and flow change criteria are met
     if (hyd->HeadErrorLimit > 0.0 &&
-        hbal->maxheaderror > hyd->HeadErrorLimit) return 0;
+        !(hbal->maxheaderror <= hyd->HeadErrorLimit)) return 0;
     if (hyd->FlowChangeLimit > 0.0 &&
-        hbal->maxflowchange > hyd->FlowChangeLimit) return 0;
+        !(hbal->maxflowchange <= hyd->FlowChangeLimit)) return 0;
         
     // Check for node leakage convergence
     if (hyd->HasLeakage && !leakagehasconverged(pr)) return 0;
@@ -732,7 +732,7 @@ int pdaconverged(Project *pr)
         }
         
         // Check if demand has not converged
-        if (fabs(q - hyd->DemandFlow[i]) > QTOL)
+        if (!(fabs(q - hyd->DemandFlow[i]) <= QTOL))
             converged = 0;
 
         // Accumulate demand deficient node count and demand deficit
