@@ -160,7 +160,7 @@ void reactpipes(Project *pr, long dt)
         }
 
         // Normalize volume-weighted reaction rate
-        if (vsum > 0.0) qual->PipeRateCoeff[k] = rsum / vsum / dt * SECperDAY;
+        if (vsum > 0.0 && dt > 0) qual->PipeRateCoeff[k] = rsum / vsum / dt * SECperDAY;
         else qual->PipeRateCoeff[k] = 0.0;
     }
 }
