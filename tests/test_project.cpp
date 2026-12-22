@@ -116,6 +116,32 @@ BOOST_AUTO_TEST_CASE(test_run)
     EN_deleteproject(ph);
 }
 
+#ifndef _WIN32
+// Scratch files must not be written to the working folder, which may be read-only (#960)
+BOOST_AUTO_TEST_CASE(test_run_readonly_cwd)
+{
+    namespace fs = boost::filesystem;
+    fs::path start = fs::current_path();
+    fs::path inp = fs::absolute(DATA_PATH_NET1);
+    fs::path rpt = fs::absolute(DATA_PATH_RPT);
+    fs::path ro = fs::temp_directory_path() / fs::unique_path("en-readonly-%%%%-%%%%");
+
+    fs::create_directory(ro);
+    fs::permissions(ro, fs::owner_read | fs::owner_exe);
+    fs::current_path(ro);
+
+    EN_Project ph;
+    EN_createproject(&ph);
+    int error = EN_runproject(ph, inp.c_str(), rpt.c_str(), "", NULL);
+    EN_deleteproject(ph);
+
+    fs::current_path(start);
+    fs::permissions(ro, fs::owner_all);
+    fs::remove(ro);
+    BOOST_REQUIRE(error == 0);
+}
+#endif
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE(test_proj_fixture)

@@ -153,6 +153,7 @@ int saveinpfile(Project *pr, const char *fname)
     getTmpName(auxFname);
     aux = fopen(auxFname, "w+t");
     if (aux != NULL) saveauxdata(pr, aux);
+    else remove(auxFname);
 
     // Open the new text file
     if ((f = fopen(fname, "wt")) == NULL)
