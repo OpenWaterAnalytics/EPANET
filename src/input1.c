@@ -318,7 +318,8 @@ void adjustdata(Project *pr)
                 if (hyd->Formflag == HW) link->Kw = qual->Rfactor / link->Kc;
                 if (hyd->Formflag == DW)
                 {
-                    link->Kw = qual->Rfactor / ABS(log(link->Kc / link->Diam));
+                    double logratio = ABS(log(link->Kc / link->Diam));
+                    link->Kw = (logratio > 0.0) ? qual->Rfactor / logratio : 0.0;
                 }
                 if (hyd->Formflag == CM) link->Kw = qual->Rfactor * link->Kc;
             }

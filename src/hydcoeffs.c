@@ -519,7 +519,11 @@ void emitterheadloss(Project *pr, int i, double *hloss, double *hgrad)
 
     // Compute gradient of head loss through emitter
     q = hyd->EmitterFlow[i];
-    *hgrad = hyd->Qexp * ke * pow(fabs(q), hyd->Qexp - 1.0);
+    {
+        double qabs = fabs(q);
+        if (hyd->Qexp < 1.0 && qabs < TINY) qabs = TINY;
+        *hgrad = hyd->Qexp * ke * pow(qabs, hyd->Qexp - 1.0);
+    }
     
     // Use linear head loss function for small gradient
     if (*hgrad < hyd->RQtol)
@@ -610,6 +614,7 @@ void demandheadloss(Project *pr, int i, double dp, double n,
     
     // Evaluate inverted demand function
     r = fabs(d) / dfull;
+    if (n < 1.0 && r < TINY) r = TINY;
     *hgrad = n * dp * pow(r, n - 1.0) / dfull;
     *hloss = (*hgrad) * d / n;
     
@@ -885,7 +890,8 @@ void  pumpcoeff(Project *pr, int k)
         else if (n != 1.0)
         {
             // ... compute pump curve's gradient
-            hgrad = n * r * pow(q, n - 1.0);
+            double qabs = (n < 1.0 && q < TINY) ? TINY : q;
+            hgrad = n * r * pow(qabs, n - 1.0);
             // ... use linear pump curve if gradient too small
             if (hgrad < hyd->RQtol)
             {

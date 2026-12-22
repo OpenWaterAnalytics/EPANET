@@ -1021,7 +1021,8 @@ int controldata(Project *pr)
         case TIMEOFDAY:
           if (n == 6) time = hour(parser->Tok[5], "");
           if (n >= 7) time = hour(parser->Tok[5], parser->Tok[6]);
-          if (time < 0.0) return setError(parser, 5, 213);
+          if (!(time >= 0.0 && time < (double)LONG_MAX / 7200.0))
+              return setError(parser, 5, 213);
           break;
         case LOWLEVEL:
         case HILEVEL:
@@ -2117,6 +2118,7 @@ int optionvalue(Project *pr, int n)
     // Frequency of status checking by hydraulic solver
     else if (match(tok0, w_CHECKFREQ))
     {
+        if (!(y <= INT_MAX)) return setError(parser, nvalue, 213);
         hyd->CheckFreq = (int)y;
         return 0;
     }
@@ -2124,6 +2126,7 @@ int optionvalue(Project *pr, int n)
     // Maximum trials to continue status checking
     else if (match(tok0, w_MAXCHECK))
     {
+        if (!(y <= INT_MAX)) return setError(parser, nvalue, 213);
         hyd->MaxCheck = (int)y;
         return 0;
     }
@@ -2180,8 +2183,7 @@ int optionvalue(Project *pr, int n)
     if (y <= 0.0) return setError(parser, nvalue, 213);
 
     // Options stored as integers must fit in an int (NaN fails this test)
-    if ((match(tok0, w_TRIALS) || match(tok0, w_CHECKFREQ) ||
-         match(tok0, w_MAXCHECK)) && !(y <= INT_MAX))
+    if (match(tok0, w_TRIALS) && !(y <= INT_MAX))
         return setError(parser, nvalue, 213);
 
     // Assign value to all other options
