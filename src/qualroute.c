@@ -247,8 +247,14 @@ double  findnodequal(Project *pr, int n, double volin,
         return qual->NodeQual[n];
     }
 
+    // Node is a reservoir - start from its baseline initial quality
+    if (net->Node[n].Type == RESERVOIR)
+    {
+        qual->NodeQual[n] = net->Node[n].C0;
+    }
+
     // Find quality contributed by any external chemical source
-    else qual->SourceQual = findsourcequal(pr, n, volout, tstep);
+    qual->SourceQual = findsourcequal(pr, n, volout, tstep);
     if (qual->SourceQual == 0.0) return qual->NodeQual[n];
 
     // Combine source quality with node quality
@@ -262,8 +268,15 @@ double  findnodequal(Project *pr, int n, double volin,
         return qual->NodeQual[n] + qual->SourceQual;
 
     case RESERVOIR:
-        qual->NodeQual[n] = qual->SourceQual;
-        return qual->SourceQual;
+        if (net->Node[n].S != NULL && net->Node[n].S->Type != CONCEN)
+        {
+            qual->NodeQual[n] += qual->SourceQual;
+        }
+        else
+        {
+            qual->NodeQual[n] = qual->SourceQual;
+        }
+        return qual->NodeQual[n];
     }
     return qual->NodeQual[n];
 }
@@ -394,12 +407,10 @@ void updatemassbalance(Project *pr, int n, double massin,
         massadded = qual->SourceQual * volout;
         break;
 
-        // Reservoirs add mass from quality source if specified or from a fixed
-        // initial quality
+        // Reservoirs add mass at the resulting node quality
     case RESERVOIR:
         masslost = massin;
-        if (qual->SourceQual > 0.0) massadded = qual->SourceQual * volout;
-        else                        massadded = qual->NodeQual[n] * volout;
+        massadded = qual->NodeQual[n] * volout;
         break;
 
         // Tanks add mass only from external source inflow
