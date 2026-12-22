@@ -71,6 +71,11 @@ int netsize(Project *pr)
     parser->MaxCurves = 0;
     sect = -1;
 
+    // Create curve ID hash table before any addcurve() calls
+    pr->network.CurveHashTable = hashtable_create();
+    errcode = MEMCHECK(pr->network.CurveHashTable);
+    if (errcode) return errcode;
+
 
     // Add a "dummy" time pattern with index of 0 and a single multiplier
     // of 1.0 to be used by all demands not assigned a pattern
@@ -456,7 +461,7 @@ int addcurve(Network *network, char *id)
 */
 {
     int n = network->Ncurves;
-    Scurve *curve;
+    Scurve *curve, *tmp;
 
     // Check if was already created
     if (n > 0)
@@ -467,19 +472,26 @@ int addcurve(Network *network, char *id)
     if (strlen(id) > MAXID) return 252;
 
     n = n + 2;
-    network->Curve = (Scurve *)realloc(network->Curve, n * sizeof(Scurve));
-    if (network->Curve == NULL) return 101;
+    tmp = (Scurve *)realloc(network->Curve, n * sizeof(Scurve));
+    if (tmp == NULL) return 101;
+    network->Curve = tmp;
     (network->Ncurves)++;
 
     // Initialize the curve
     curve = &network->Curve[network->Ncurves];
     strncpy(curve->ID, id, MAXID);
+    curve->ID[MAXID] = '\0';
     curve->Type = GENERIC_CURVE;
     curve->Comment = NULL;
     curve->Capacity = 0;
     curve->Npts = 0;
     curve->X = NULL;
     curve->Y = NULL;
+    if (!hashtable_insert(network->CurveHashTable, curve->ID, network->Ncurves))
+    {
+        (network->Ncurves)--;
+        return 101;
+    }
     return 0;
 }
 
