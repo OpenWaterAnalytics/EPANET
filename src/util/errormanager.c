@@ -70,13 +70,18 @@ int check_error(error_handle_t *error_handle, char **error_message)
 //
 // Note: Caller must free memory allocated by check_error
 //
-{   int error_code = error_handle->error_status;
+{   int error_code;
 	char *temp = NULL;
+
+    if (error_handle == NULL || error_message == NULL)
+        return -1;
+
+    error_code = error_handle->error_status;
 
 	if (error_code != 0) {
 		temp = (char*) calloc(ERR_MAXMSG + 1, sizeof(char));
 
-		if (temp)
+		if (temp && error_handle->p_msg_lookup != NULL)
 			error_handle->p_msg_lookup(error_code, temp, ERR_MAXMSG);
 	}
     *error_message = temp;
