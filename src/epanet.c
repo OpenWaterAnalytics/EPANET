@@ -6139,7 +6139,6 @@ int DLLEXPORT EN_setpremise(EN_Project p, int ruleIndex, int premiseIndex,
     premise->variable = variable;
     premise->relop = relop;
     premise->status = status;
-    if (!isfinite(value)) return 202;
     premise->value = value;
     return 0;
 }
