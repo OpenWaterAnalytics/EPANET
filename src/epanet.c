@@ -5265,6 +5265,8 @@ int DLLEXPORT EN_addcurve(EN_Project p, const char *id)
     {
         free(curve->X);
         free(curve->Y);
+        curve->X = NULL;
+        curve->Y = NULL;
         return 101;
     }
 
@@ -5382,11 +5384,16 @@ int DLLEXPORT EN_setcurveid(EN_Project p, int index, const char *id)
     if (existing > 0 && existing != index) return 215;
     if (existing == index) return 0;
 
-    hashtable_delete(p->network.CurveHashTable, p->network.Curve[index].ID);
-    strncpy(p->network.Curve[index].ID, id, MAXID);
-    p->network.Curve[index].ID[MAXID] = '\0';
-    if (!hashtable_insert(p->network.CurveHashTable, p->network.Curve[index].ID, index))
-        return 101;
+    // Insert the new key before deleting the old one so OOM leaves state intact
+    {
+        char newid[MAXID + 1];
+        strncpy(newid, id, MAXID);
+        newid[MAXID] = '\0';
+        if (!hashtable_insert(p->network.CurveHashTable, newid, index))
+            return 101;
+        hashtable_delete(p->network.CurveHashTable, p->network.Curve[index].ID);
+        strcpy(p->network.Curve[index].ID, newid);
+    }
     return 0;
 }
 
