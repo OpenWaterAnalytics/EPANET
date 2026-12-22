@@ -17,7 +17,7 @@ Last Updated: 10/10/2026
 #include <math.h>
 #include <locale.h>
 
-#ifdef _WIN32
+#if defined(_MSC_VER) && _MSC_VER < 1900
 #define snprintf _snprintf
 #endif
 
