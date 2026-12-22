@@ -1437,7 +1437,7 @@ int mixingdata(Project *pr)
     v = 1.0;
     if ((m == MIX2) && (n == 3) &&
         (!getfloat(parser->Tok[2], &v))) return setError(parser, 2, 202);
-    if (v < 0.0 || v > 1.0) return setError(parser, 2, 213);
+    if (!(v >= 0.0 && v <= 1.0)) return setError(parser, 2, 213);
     if (v == 0.0) v = 1.0;
 
     // Assign mixing data to tank (return if tank is a reservoir)
@@ -2013,7 +2013,7 @@ int optionchoice(Project *pr, int n)
             if (n >= 2)
             {
                 if (!getfloat(parser->Tok[2], &extraIter) ||
-                    extraIter < 0.0 || extraIter > (double)INT_MAX)
+                    !(extraIter >= 0.0 && extraIter <= (double)INT_MAX))
                     return setError(parser, 2, 213);
                 hyd->ExtraIter = (int)extraIter;
             }
