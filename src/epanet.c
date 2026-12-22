@@ -5204,7 +5204,6 @@ int DLLEXPORT EN_setpattern(EN_Project p, int index, double *values, int len)
     if (len <= 0) return 202;
 
     // Reallocate memory for multipliers before updating pattern state
-    if ((size_t)len > (size_t)-1 / sizeof(double)) return 101;
     f = (double *)realloc(Pattern[index].F, (size_t)len * sizeof(double));
     if (f == NULL) return 101;
     Pattern[index].F = f;

@@ -677,12 +677,16 @@ int  addlinkvertex(Slink *link, double x, double y)
     {
         newCapacity = vertices->Capacity + CHUNKSIZE;
         newX = realloc(vertices->X, newCapacity * sizeof(double));
-        if (newX == NULL) return 101;
-        vertices->X = newX;
         newY = realloc(vertices->Y, newCapacity * sizeof(double));
-        if (newY == NULL) return 101;
-        vertices->Y = newY;
+        if (newX == NULL || newY == NULL)
+        {
+            free(newX);
+            free(newY);
+            return 101;
+        }
         vertices->Capacity = newCapacity;
+        vertices->X = newX;
+        vertices->Y = newY;
     }
     n = vertices->Npts;
     vertices->X[n] = x;
@@ -1279,9 +1283,13 @@ int resizecurve(Scurve *curve, int size)
     {
         x = (double *)realloc(curve->X, size * sizeof(double));
         if (x == NULL) return 101;
-        curve->X = x;
         y = (double *)realloc(curve->Y, size * sizeof(double));
-        if (y == NULL) return 101;
+        if (y == NULL)
+        {
+            free(x);
+            return 101;
+        }
+        curve->X = x;
         curve->Y = y;
         curve->Capacity = size;
     }
