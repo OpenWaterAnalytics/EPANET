@@ -644,6 +644,12 @@ void  checkhydbalance(Project *pr, Hydbalance *hbal)
         dh = hyd->NodeHead[n1] - hyd->NodeHead[n2];
         headloss = hyd->Y[k] / hyd->P[k];
         headerror = ABS(dh - headloss);
+        if (isnan(headerror))
+        {
+            hbal->maxheaderror = headerror;
+            hbal->maxheadlink = k;
+            break;
+        }
         if (headerror > hbal->maxheaderror)
         {
             hbal->maxheaderror = headerror;

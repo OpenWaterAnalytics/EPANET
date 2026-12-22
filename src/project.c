@@ -153,7 +153,15 @@ int openfiles(Project *pr, const char *f1, const char *f2, const char *f3)
     else
     {
         pr->report.RptFile = fopen(f2, "wt");
-        if (pr->report.RptFile == NULL) return 303;
+        if (pr->report.RptFile == NULL)
+        {
+            if (pr->parser.InFile != NULL)
+            {
+                fclose(pr->parser.InFile);
+                pr->parser.InFile = NULL;
+            }
+            return 303;
+        }
     }
     writelogo(pr);
     return 0;
@@ -863,7 +871,7 @@ int changevalvetype(Project *pr, int index, int type)
 {
     Network *net = &pr->network;
     Slink *link;
-    int errcode;
+    int errcode, v;
     double setting;
 
     // Check that new valve type has legal connections
@@ -903,6 +911,13 @@ int changevalvetype(Project *pr, int index, int type)
     link->Kc = setting;
     link->InitSetting = setting;
     
+    // Clear any curve reference when changing away from GPV/PCV
+    if ((int)link->Type != type && (link->Type == GPV || link->Type == PCV))
+    {
+        v = findvalve(net, index);
+        if (v > 0) net->Valve[v].Curve = 0;
+    }
+
     // Change valve link's type
     link->Type = type;    
     return 0;
