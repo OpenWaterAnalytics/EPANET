@@ -1054,28 +1054,22 @@ int DLLEXPORT EN_geterror(int errcode, char *errmsg, int maxLen)
     switch (errcode)
     {
     case 1:
-        strncpy(errmsg, WARN1, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN1);
         break;
     case 2:
-        strncpy(errmsg, WARN2, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN2);
         break;
     case 3:
-        strncpy(errmsg, WARN3, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN3);
         break;
     case 4:
-        strncpy(errmsg, WARN4, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN4);
         break;
     case 5:
-        strncpy(errmsg, WARN5, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN5);
         break;
     case 6:
-        strncpy(errmsg, WARN6, maxLen - 1);
-        errmsg[maxLen - 1] = '\0';
+        snprintf(errmsg, maxLen, "%s", WARN6);
         break;
     default:
         sprintf(msg1, "Error %d: ", errcode);
@@ -1900,16 +1894,11 @@ int DLLEXPORT EN_setqualtype(EN_Project p, int qualType, const char *chemName,
     qual->Climit *= Ucf[QUALITY];
     if (qual->Qualflag == CHEM) // Chemical analysis
     {
-        strncpy(qual->ChemName, chemName, MAXID);
-        qual->ChemName[MAXID] = '\0';
-        strncpy(qual->ChemUnits, chemUnits, MAXID);
-        qual->ChemUnits[MAXID] = '\0';
-        strncpy(rpt->Field[QUALITY].Units, qual->ChemUnits, MAXID);
-        rpt->Field[QUALITY].Units[MAXID] = '\0';
-        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits,
-                MAXID - sizeof(t_PERDAY) + 1);
-        rpt->Field[REACTRATE].Units[MAXID - sizeof(t_PERDAY) + 1] = '\0';
-        strcat(rpt->Field[REACTRATE].Units, t_PERDAY);
+        snprintf(qual->ChemName, MAXID + 1, "%s", chemName);
+        snprintf(qual->ChemUnits, MAXID + 1, "%s", chemUnits);
+        snprintf(rpt->Field[QUALITY].Units, MAXID + 1, "%s", qual->ChemUnits);
+        snprintf(rpt->Field[REACTRATE].Units, MAXID + 1, "%.*s%s",
+                 (int)(MAXID + 1 - sizeof(t_PERDAY)), qual->ChemUnits, t_PERDAY);
         ccf = 1.0 / LperFT3;
     }
     if (qual->Qualflag == TRACE) // Source trace analysis

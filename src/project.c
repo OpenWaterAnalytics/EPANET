@@ -1830,8 +1830,7 @@ void writewin(void(*vp)(char *), char *s)
     char progmsg[MAXMSG + 1];
     if (vp != NULL)
     {
-        strncpy(progmsg, s, MAXMSG);
-        progmsg[MAXMSG] = '\0';
+        snprintf(progmsg, MAXMSG + 1, "%s", s);
         vp(progmsg);
     }
 }
