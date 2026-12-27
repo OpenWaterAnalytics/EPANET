@@ -13,6 +13,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <cmath>
+#include <fstream>
+
 #include "test_toolkit.hpp"
 
 
@@ -123,6 +126,42 @@ BOOST_FIXTURE_TEST_CASE(test_michaelis_menten_reaction_orders, FixtureOpenClose)
     BOOST_REQUIRE(error == 0);
     error = EN_solveQ(ph);
     BOOST_REQUIRE(error == 0);
+}
+
+BOOST_AUTO_TEST_CASE(test_DW_roughness_correlation_units)
+{
+    // The same pipe described in US and in SI units: D = 1 ft,
+    // e = 0.00085 ft and a roughness correlation of F = -5 ft/day,
+    // which gives a wall coeff. of F / |log(e/D)|
+    const double expected = -5.0 / std::fabs(std::log(0.00085));
+    const double MperFT = 0.3048;
+    const char *units[] = {"GPM", "LPS"};
+    const char *pipe[] = {"P R J 1000 12 0.85", "P R J 304.8 304.8 0.25908"};
+    const char *factor[] = {"-5.0", "-1.524"};
+
+    for (int i = 0; i < 2; i++)
+    {
+        std::ofstream inp(DATA_PATH_TMP);
+        inp << "[JUNCTIONS]\nJ 0 10\n[RESERVOIRS]\nR 100\n"
+            << "[PIPES]\n" << pipe[i] << "\n"
+            << "[REACTIONS]\nROUGHNESS CORRELATION " << factor[i] << "\n"
+            << "[OPTIONS]\nUNITS " << units[i] << "\nHEADLOSS D-W\n"
+            << "QUALITY Chlorine mg/L\n[END]\n";
+        inp.close();
+
+        double kw = 0.0;
+        EN_Project ph = NULL;
+        EN_createproject(&ph);
+        int error = EN_open(ph, DATA_PATH_TMP, DATA_PATH_RPT, "");
+        BOOST_REQUIRE(error == 0);
+        error = EN_getlinkvalue(ph, 1, EN_KWALL, &kw);
+        BOOST_REQUIRE(error == 0);
+        EN_close(ph);
+        EN_deleteproject(ph);
+
+        if (i == 1) kw /= MperFT;     // m/day to ft/day
+        BOOST_CHECK_CLOSE(kw, expected, 0.001);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
