@@ -221,6 +221,7 @@ void adjustdata(Project *pr)
 
     int i;
     double ucf;     // Unit conversion factor
+    double ed;      // Relative roughness (roughness / diameter)
     Slink *link;
     Stank *tank;
 
@@ -318,7 +319,11 @@ void adjustdata(Project *pr)
                 if (hyd->Formflag == HW) link->Kw = qual->Rfactor / link->Kc;
                 if (hyd->Formflag == DW)
                 {
-                    link->Kw = qual->Rfactor / ABS(log(link->Kc / link->Diam));
+                    // Data are still in user units: roughness and diameter are
+                    // both in mm for SI but in millifeet and inches for US
+                    ed = link->Kc / link->Diam;
+                    if (parser->Unitsflag == US) ed *= 12.0 / 1000.0;
+                    link->Kw = qual->Rfactor / ABS(log(ed));
                 }
                 if (hyd->Formflag == CM) link->Kw = qual->Rfactor * link->Kc;
             }
