@@ -200,8 +200,12 @@ double pcvlosscoeff(Project* pr, int k, double s)
         x = curve->X;            // x = % open
         y = curve->Y;            // y = Kv / Kvo as a %
     
+        // Fall back to a linear curve if the curve has no points
+        if (npts <= 0 || x == NULL || y == NULL)
+            kvr = s;
+
         // s lies below first point of curve
-        if (s < x[0])
+        else if (s < x[0])
             kvr = s / x[0] * y[0];
     
         // s lies above last point of curve
@@ -210,6 +214,10 @@ double pcvlosscoeff(Project* pr, int k, double s)
             k2 = npts - 1;
             kvr = (s - x[k2]) / (100. -  x[k2]) * (100. - y[k2]) + y[k2];
         }
+
+        // Single-point curve evaluated exactly at x[0]
+        else if (npts == 1)
+            kvr = y[0];
     
         // Otherwise interpolate over curve segment that brackets s
         else 

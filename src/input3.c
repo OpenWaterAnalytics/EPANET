@@ -1110,6 +1110,7 @@ int sourcedata(Project *pr)
     source->C0 = c0;
     source->Pat = p;
     source->Type = type;
+    source->Smass = 0.0;
     net->Node[j].S = source;
     return 0;
 }
