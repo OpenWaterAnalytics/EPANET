@@ -1570,8 +1570,8 @@ void getTmpName(char *fname)
 //----------------------------------------------------------------
 {
 #ifdef _WIN32
-    // --- use Windows GetTempFileName function to create and
-    //     open a temporary file in the user's temporary folder
+    // --- use Windows GetTempFileName function to create
+    //     a temporary file in the user's temporary folder
     char tempDir[MAXFNAME+1];
     strcpy(fname, "");
     DWORD len = GetTempPath2(MAXFNAME+1, tempDir);
