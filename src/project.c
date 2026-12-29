@@ -964,6 +964,20 @@ int valvecheck(Project *pr, int index, int type, int j1, int j2)
             if (vtype == FCV && type == PRV && vj1 == j2) return 220;
             if (vtype == PSV && type == FCV && vj1 == j2) return 220;
             if (vtype == PRV && type == FCV && vj2 == j1) return 220;
+
+            // Cannot have an FCV sharing a downstream node with a PRV
+            if (vtype == FCV && type == PRV && vj2 == j2) return 220;
+            if (vtype == PRV && type == FCV && vj2 == j2) return 220;
+
+            // Cannot have an FCV sharing an upstream node with a PSV
+            if (vtype == FCV && type == PSV && vj1 == j1) return 220;
+            if (vtype == PSV && type == FCV && vj1 == j1) return 220;
+
+            // Cannot have a PRV and a PSV sharing an upstream or downstream node
+            if ((vtype == PRV && type == PSV) || (vtype == PSV && type == PRV))
+            {
+                if (vj1 == j1 || vj2 == j2) return 220;
+            }
         }
     }
     return 0;
