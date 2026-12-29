@@ -5,8 +5,6 @@
 #
 #  Author: Michael E. Tryby
 #          US EPA - ORD/NRMRL
-#
-#  Changed to use Visual Studio 2019
 
 version: 2.0.{build}
 
@@ -18,15 +16,15 @@ matrix:
 
 environment:
   matrix:
-  - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2019
-    GENERATOR: "Visual Studio 16 2019"
+  - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2017
+    GENERATOR: "Visual Studio 15 2017"
     GROUP: "SUPPORTED"
     BOOST_ROOT: "C:/Libraries/boost_1_67_0"
     PLATFORM: "win32"
     REF_BUILD_ID: "538_1"
-  # New build on Visual Studio 16 2019
-  - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2019
-    GENERATOR: "Visual Studio 16 2019 Win64"
+  # New build on Visual Studio 15 2017
+  - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2017
+    GENERATOR: "Visual Studio 15 2017 Win64"
     GROUP: "EXPERIMENTAL"
     BOOST_ROOT: "C:/Libraries/boost_1_67_0"
     PLATFORM: "win64"
