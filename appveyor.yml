@@ -5,7 +5,6 @@
 #
 #  Author: Michael E. Tryby
 #          US EPA - ORD/NRMRL
-#
 
 version: 2.0.{build}
 
