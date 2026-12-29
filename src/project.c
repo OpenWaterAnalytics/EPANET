@@ -1570,22 +1570,15 @@ void getTmpName(char *fname)
 //----------------------------------------------------------------
 {
 #ifdef _WIN32
-
-    char* name = NULL;
-
-    // --- use Windows _tempnam function to get a pointer to an
-    //     unused file name that begins with "en"
+    // --- use Windows GetTempFileName function to create and
+    //     open a temporary file in the user's temporary folder
+    char tempDir[MAXFNAME+1];
     strcpy(fname, "");
-    name = _tempnam(NULL, "en");
-    if (name)
-    {
-        // --- copy the file name to fname
-        if (strlen(name) < MAXFNAME) strncpy(fname, name, MAXFNAME);
-
-        // --- free the pointer returned by _tempnam
-        free(name);
-    }
-    // --- for non-Windows systems:
+    DWORD len = GetTempPath2(MAXFNAME+1, tempDir);
+    if (len == 0 || len > MAXFNAME+1) return;
+    GetTempFileName(tempDir, "en", 0, fname);
+    
+	// --- for non-Windows systems:
 #else
     // --- use mkstemp() to create a private file in the system's temporary
     //     folder (not the current one, which may be read-only). The file is
