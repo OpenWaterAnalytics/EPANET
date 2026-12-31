@@ -20,7 +20,12 @@
 int cstr_duplicate(char **dest, const char *source)
 // Duplicates source string
 {
-    size_t size = 1 + strlen(source);
+    size_t size;
+
+    if (dest == NULL || source == NULL)
+        return -1;
+
+    size = 1 + strlen(source);
     *dest = (char *) calloc(size, sizeof(char));
 
     if (*dest == NULL)
@@ -41,6 +46,9 @@ bool cstr_isvalid(const char *element_id)
 {
     const char *invalid_chars = " \";";
 
+    if (element_id == NULL)
+        return false;
+
     // if invalid char is present a pointer to it is returned else NULL
     if (strpbrk(element_id, invalid_chars))
         return false;
@@ -52,6 +60,9 @@ bool cstr_isvalid(const char *element_id)
 bool cstr_isnullterm(const char *source)
 // Determines if the string passed is null terminated or not
 {
+    if (source == NULL)
+        return false;
+
     if (strchr(source, '\0'))
         return true;
     else
