@@ -669,11 +669,18 @@ double hour(char *time, char *units)
     int n;
     double y[3];
     char *s;
+    char buf[MAXLINE + 1];
+    size_t len;
+
+    // Copy input before strtok() so callers keep the original token on error
+    len = strlen(time);
+    if (len >= sizeof(buf)) return -1.0;
+    memcpy(buf, time, len + 1);
 
     // Separate clock time into hrs, min, sec
     for (n = 0; n < 3; n++) y[n] = 0.0;
     n = 0;
-    s = strtok(time, ":");
+    s = strtok(buf, ":");
     while (s != NULL)
     {
         if (n == 3) return -1.0;    // More than hh:mm:ss
@@ -681,6 +688,7 @@ double hour(char *time, char *units)
         s = strtok(NULL, ":");
         n++;
     }
+    if (n == 0) return -1.0;
 
     // If decimal time with units attached then convert to hours
     if (n == 1)
