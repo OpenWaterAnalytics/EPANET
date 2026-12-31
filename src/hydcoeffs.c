@@ -285,7 +285,8 @@ void headlosscoeffs(Project *pr)
         case FCV:
         case PRV:
         case PSV:
-            if (hyd->LinkSetting[k] == MISSING) valvecoeff(pr, k);
+            if (hyd->LinkSetting[k] == MISSING ||
+                hyd->LinkStatus[k] != ACTIVE) valvecoeff(pr, k);
             else hyd->P[k] = 0.0;
         }
     }
@@ -418,7 +419,7 @@ void  valvecoeffs(Project *pr)
 **   Output:  none
 **   Purpose: computes coeffs. of the linearized hydraulic eqns.
 **            contributed by PRVs, PSVs & FCVs whose status is
-**            not fixed to OPEN/CLOSED
+**            ACTIVE.
 **--------------------------------------------------------------
 */
 {
@@ -429,35 +430,32 @@ void  valvecoeffs(Project *pr)
     Slink *link;
     Svalve *valve;
 
-    // Examine each valve
+    // Examine each FCV first so that Xflow values get updated
+    // prior to analyzing PRVs & PSVs
     for (i = 1; i <= net->Nvalves; i++)
     {
-        // Find valve's link index
         valve = &net->Valve[i];
         k = valve->Link;
-
-        // Coeffs. for fixed status valves have already been computed
-        if (hyd->LinkSetting[k] == MISSING) continue;
-
-        // Start & end nodes of valve's link
         link = &net->Link[k];
+        if (link->Type != FCV) continue;
+        if (hyd->P[k] != 0.0) continue;
         n1 = link->N1;
         n2 = link->N2;
+        fcvcoeff(pr, k, n1, n2);
+    }
 
-        // Call valve-specific function
-        switch (link->Type)
-        {
-        case PRV:
-            prvcoeff(pr, k, n1, n2);
-            break;
-        case PSV:
-            psvcoeff(pr, k, n1, n2);
-            break;
-        case FCV:
-            fcvcoeff(pr, k, n1, n2);
-            break;
-        default:   continue;
-        }
+    // Now examine each PRV & PSV
+    for (i = 1; i <= net->Nvalves; i++)
+    {
+        valve = &net->Valve[i];
+        k = valve->Link;
+        link = &net->Link[k];
+        if (hyd->P[k] != 0.0) continue;
+        n1 = link->N1;
+        n2 = link->N2;
+        if (link->Type == PRV) prvcoeff(pr, k, n1, n2);
+        else if (link->Type == PSV) psvcoeff(pr, k, n1, n2);
+        else continue;
     }
 }
 
@@ -1105,8 +1103,8 @@ void  prvcoeff(Project *pr, int k, int n1, int n2)
 **            n1   = upstream node of valve
 **            n2   = downstream node of valve
 **   Output:  none
-**   Purpose: computes solution matrix coeffs. for pressure
-**            reducing valves
+**   Purpose: computes solution matrix coeffs. for an ACTIVE
+**            pressure reducing valve
 **--------------------------------------------------------------
 */
 {
@@ -1136,18 +1134,7 @@ void  prvcoeff(Project *pr, int k, int n1, int n2)
         {
             sm->F[i] += hyd->Xflow[n2];
         }
-        return;
     }
-
-    // For OPEN, CLOSED, or XPRESSURE valve
-    // compute matrix coeffs. using the valvecoeff() function.
-
-    valvecoeff(pr, k);
-    sm->Aij[sm->Ndx[k]] -= hyd->P[k];
-    sm->Aii[i] += hyd->P[k];
-    sm->Aii[j] += hyd->P[k];
-    sm->F[i] += (hyd->Y[k] - hyd->LinkFlow[k]);
-    sm->F[j] -= (hyd->Y[k] - hyd->LinkFlow[k]);
 }
 
 
@@ -1158,8 +1145,8 @@ void  psvcoeff(Project *pr, int k, int n1, int n2)
 **            n1   = upstream node of valve
 **            n2   = downstream node of valve
 **   Output:  none
-**   Purpose: computes solution matrix coeffs. for pressure
-**            sustaining valve
+**   Purpose: computes solution matrix coeffs. for an ACTIVE
+**            pressure sustaining valve.
 **--------------------------------------------------------------
 */
 {
@@ -1190,18 +1177,7 @@ void  psvcoeff(Project *pr, int k, int n1, int n2)
         }
         sm->Aij[sm->Ndx[k]] -= 1.0 / CBIG;             // Preserve connectivity
         sm->Aii[j] += 1.0 / CBIG;
-        return;
     }
-
-    // For OPEN, CLOSED, or XPRESSURE valve
-    // compute matrix coeffs. using the valvecoeff() function.
-
-    valvecoeff(pr, k);
-    sm->Aij[sm->Ndx[k]] -= hyd->P[k];
-    sm->Aii[i] += hyd->P[k];
-    sm->Aii[j] += hyd->P[k];
-    sm->F[i] += (hyd->Y[k] - hyd->LinkFlow[k]);
-    sm->F[j] -= (hyd->Y[k] - hyd->LinkFlow[k]);
 }
 
 
@@ -1212,8 +1188,8 @@ void  fcvcoeff(Project *pr, int k, int n1, int n2)
 **            n1   = upstream node of valve
 **            n2   = downstream node of valve
 **   Output:  none
-**   Purpose: computes solution matrix coeffs. for flow control
-**            valve
+**   Purpose: computes solution matrix coeffs. for an ACTIVE
+**            flow control valve.
 **--------------------------------------------------------------
 */
 {
@@ -1242,18 +1218,6 @@ void  fcvcoeff(Project *pr, int k, int n1, int n2)
         sm->Aij[sm->Ndx[k]] -= hyd->P[k];
         sm->Aii[i] += hyd->P[k];
         sm->Aii[j] += hyd->P[k];
-    }
-
-    // Otherwise treat valve as an open pipe
-
-    else
-    {
-        valvecoeff(pr, k);
-        sm->Aij[sm->Ndx[k]] -= hyd->P[k];
-        sm->Aii[i] += hyd->P[k];
-        sm->Aii[j] += hyd->P[k];
-        sm->F[i] += (hyd->Y[k] - hyd->LinkFlow[k]);
-        sm->F[j] -= (hyd->Y[k] - hyd->LinkFlow[k]);
     }
 }
 

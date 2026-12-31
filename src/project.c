@@ -953,13 +953,6 @@ int valvecheck(Project *pr, int index, int type, int j1, int j2)
             // Cannot have PSV connected to downstream node of PRV
             if (vtype == PSV && type == PRV && vj1 == j2) return 220;
             if (vtype == PRV && type == PSV && vj2 == j1) return 220;
-
-            // Cannot have PSV connected to downstream node of FCV
-            // nor have PRV connected to upstream node of FCV
-            if (vtype == FCV && type == PSV && vj2 == j1) return 220;
-            if (vtype == FCV && type == PRV && vj1 == j2) return 220;
-            if (vtype == PSV && type == FCV && vj1 == j2) return 220;
-            if (vtype == PRV && type == FCV && vj2 == j1) return 220;
         }
     }
     return 0;
