@@ -444,7 +444,7 @@ int leakagehasconverged(Project *pr)
         
         // Compare reference leakage to solution leakage
         qtest = hyd->Leakage[i].qfa + hyd->Leakage[i].qva;        
-        if (fabs(qref - qtest) > QTOL) return FALSE;
+        if (!(fabs(qref - qtest) <= QTOL)) return FALSE;
     }
     return TRUE;
 }
@@ -504,8 +504,10 @@ void eval_leak_headloss(double q, double c, double n,
 **--------------------------------------------------------------
 */
 {
+    double qabs = fabs(q);
     n = 1.0 / n;
-    *hgrad = n * c * pow(fabs(q), n - 1.0);
+    if (n < 1.0 && qabs < TINY) qabs = TINY;
+    *hgrad = n * c * pow(qabs, n - 1.0);
     *hloss = (*hgrad) * q / n;
     
     // Prevent leakage from going negative
