@@ -277,10 +277,8 @@ void headlosscoeffs(Project *pr)
         case FCV:
         case PRV:
         case PSV:
-            if (hyd->LinkSetting[k] == MISSING ||
-                hyd->LinkStatus[k] != ACTIVE) valvecoeff(pr, k);
+            if (hyd->LinkSetting[k] == MISSING) valvecoeff(pr, k);
             else hyd->P[k] = 0.0;
-            break;
         }
     }
 }
@@ -423,38 +421,32 @@ void  valvecoeffs(Project *pr)
     Slink *link;
     Svalve *valve;
 
-    // Examine each valve
+    // Examine each FCV first so that Xflow values get updated
+    // prior to analyzing PRVs & PSVs
     for (i = 1; i <= net->Nvalves; i++)
     {
-        // Find valve's link index
         valve = &net->Valve[i];
         k = valve->Link;
-
-        // Coeffs. for fixed status valves have already been computed
+        link = &net->Link[k];
+        if (link->Type != FCV) continue;
         if (hyd->LinkSetting[k] == MISSING) continue;
+        n1 = link->N1;
+        n2 = link->N2;
+        fcvcoeff(pr, k, n1, n2);
+    }
 
-        // Non-active valves were already included by headlosscoeffs()/linkcoeffs()
-        if (hyd->LinkStatus[k] != ACTIVE) continue;
-
-        // Start & end nodes of valve's link
+    // Now examine each PRV & PSV
+    for (i = 1; i <= net->Nvalves; i++)
+    {
+        valve = &net->Valve[i];
+        k = valve->Link;
+        if (hyd->LinkSetting[k] == MISSING) continue;
         link = &net->Link[k];
         n1 = link->N1;
         n2 = link->N2;
-
-        // Call valve-specific function
-        switch (link->Type)
-        {
-        case PRV:
-            prvcoeff(pr, k, n1, n2);
-            break;
-        case PSV:
-            psvcoeff(pr, k, n1, n2);
-            break;
-        case FCV:
-            fcvcoeff(pr, k, n1, n2);
-            break;
-        default:   continue;
-        }
+        if (link->Type == PRV) prvcoeff(pr, k, n1, n2);
+        else if (link->Type == PSV) psvcoeff(pr, k, n1, n2);
+        else   continue;
     }
 }
 
@@ -1245,6 +1237,8 @@ void  fcvcoeff(Project *pr, int k, int n1, int n2)
 
     else
     {
+        hyd->Xflow[n1] -= hyd->LinkFlow[k];
+        hyd->Xflow[n2] += hyd->LinkFlow[k];
         valvecoeff(pr, k);
         sm->Aij[sm->Ndx[k]] -= hyd->P[k];
         sm->Aii[i] += hyd->P[k];
