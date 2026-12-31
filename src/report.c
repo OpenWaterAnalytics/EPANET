@@ -1185,12 +1185,7 @@ int writehydwarn(Project *pr, int iter, double relerr)
     {
         pump = &net->Pump[i];
         j = pump->Link;
-        s = hyd->LinkStatus[j];
-        if (hyd->LinkStatus[j] >= OPEN)
-        {
-            if (hyd->LinkFlow[j] > hyd->LinkSetting[j] * pump->Qmax) s = XFLOW;
-            if (hyd->LinkFlow[j] < 0.0) s = XHEAD;
-        }
+        s = pumpstate(pr, i);
         if (s == XHEAD || s == XFLOW)
         {
             if (rpt->Messageflag)

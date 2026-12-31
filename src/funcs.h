@@ -38,6 +38,7 @@ int     findlink(Network *, const char *);
 int     findtank(Network *, int);
 int     findvalve(Network *, int);
 int     findpump(Network *, int);
+int     pumpstate(Project *, int);
 int     findpattern(Network *, const char *);
 int     findcurve(Network *, const char *);
 void    assigncurvetypes(Network *network);
