@@ -537,7 +537,7 @@ int checkrules(Project *pr, long dt)
     int i;
     int actionCount = 0;    // Number of actions actually taken
 
-                            // Start of rule evaluation time interval
+    // Start of rule evaluation time interval
     rules->Time1 = time->Htime - dt + 1;
 
     // Iterate through each rule
@@ -589,51 +589,48 @@ void updateruleunits(Project *pr, double dcf, double pcf, double hcf, double qcf
         p = net->Rule[i].Premises;
         while (p != NULL)
         {
-            if (p->value != MISSING)
+            switch (p->variable)
             {
-                switch (p->variable)
+            case r_DEMAND:
+                p->value *= dcf;
+                break;
+
+            case r_HEAD:
+            case r_GRADE:
+                p->value *= hcf;
+                break;
+
+            case r_PRESSURE:
+                p->value *= pcf;
+                break;
+
+            case r_LEVEL:
+                p->value *= hcf;
+                break;
+
+            case r_FLOW:
+                p->value *= qcf;
+                break;
+
+            case r_SETTING:
+
+                switch (Link[p->index].Type)
                 {
-                case r_DEMAND:
-                    p->value *= dcf;
-                    break;
-
-                case r_HEAD:
-                case r_GRADE:
-                    p->value *= hcf;
-                    break;
-
-                case r_PRESSURE:
+                case PRV:
+                case PSV:
+                case PBV:
                     p->value *= pcf;
                     break;
-
-                case r_LEVEL:
-                    p->value *= hcf;
-                    break;
-
-                case r_FLOW:
+                case FCV:
                     p->value *= qcf;
                     break;
-
-                case r_SETTING:
-
-                    switch (Link[p->index].Type)
-                    {
-                    case PRV:
-                    case PSV:
-                    case PBV:
-                        p->value *= pcf;
-                        break;
-                    case FCV:
-                        p->value *= qcf;
-                        break;
-                    default:
-                        break;
-                    }
-                    break;
-
                 default:
                     break;
                 }
+                break;
+
+            default:
+                break;
             }
             p = p->next;
         }
@@ -1021,8 +1018,8 @@ int checktime(Project *pr, Spremise *p)
     }
     else if (p->variable == r_CLOCKTIME)
     {
-        t1 = ((rules->Time1 + time->Tstart) % SECperDAY + SECperDAY) % SECperDAY;
-        t2 = ((time->Htime + time->Tstart) % SECperDAY + SECperDAY) % SECperDAY;
+        t1 = ((rules->Time1 + time->Tstart) % SECperDAY;
+        t2 = ((time->Htime + time->Tstart) % SECperDAY;
     }
     else return (0);
 
