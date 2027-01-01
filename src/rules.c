@@ -1018,8 +1018,8 @@ int checktime(Project *pr, Spremise *p)
     }
     else if (p->variable == r_CLOCKTIME)
     {
-        t1 = ((rules->Time1 + time->Tstart) % SECperDAY;
-        t2 = ((time->Htime + time->Tstart) % SECperDAY;
+        t1 = (rules->Time1 + time->Tstart) % SECperDAY;
+        t2 = (time->Htime + time->Tstart) % SECperDAY;
     }
     else return (0);
 
