@@ -520,7 +520,7 @@ int writerule(Project *pr, FILE *f, int ruleIndex)
     }
 
     // Write the rule's priority to the file
-    if (rule->priority > 0) fprintf(f, "\nPRIORITY %f", rule->priority);
+    if (rule->priority != 0.0) fprintf(f, "\nPRIORITY %f", rule->priority);
     return 0;
 }
 

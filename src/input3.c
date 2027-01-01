@@ -1021,7 +1021,8 @@ int controldata(Project *pr)
         case TIMEOFDAY:
           if (n == 6) time = hour(parser->Tok[5], "");
           if (n >= 7) time = hour(parser->Tok[5], parser->Tok[6]);
-          if (time < 0.0) return setError(parser, 5, 213);
+          if (!(time >= 0.0 && time < (double)LONG_MAX / 7200.0))
+              return setError(parser, 5, 213);
           break;
         case LOWLEVEL:
         case HILEVEL:
@@ -1086,6 +1087,7 @@ int sourcedata(Project *pr)
     else i = 1;
 
     // Parse source quality
+    if (n <= i) return 201;
     if (!getfloat(parser->Tok[i], &c0))
     {
         if (i == 1) return setError(parser, i, 213);
@@ -1109,6 +1111,7 @@ int sourcedata(Project *pr)
     source->C0 = c0;
     source->Pat = p;
     source->Type = type;
+    source->Smass = 0.0;
     net->Node[j].S = source;
     return 0;
 }
@@ -1174,7 +1177,7 @@ int leakagedata(Project *pr)
     if (!getfloat(parser->Tok[1], &c1)) return setError(parser, 1, 202);
     if (c1 < 0.0) return setError(parser, 1, 209);
     if (!getfloat(parser->Tok[2], &c2)) return setError(parser, 2, 202);
-    if (c2 < 0.0) return setError(parser, 1, 209);
+    if (c2 < 0.0) return setError(parser, 2, 209);
     net->Link[j].LeakArea = c1;
     net->Link[j].LeakExpan = c2;
     return 0;
@@ -1437,6 +1440,7 @@ int mixingdata(Project *pr)
     v = 1.0;
     if ((m == MIX2) && (n == 3) &&
         (!getfloat(parser->Tok[2], &v))) return setError(parser, 2, 202);
+    if (!(v >= 0.0 && v <= 1.0)) return setError(parser, 2, 213);
     if (v == 0.0) v = 1.0;
 
     // Assign mixing data to tank (return if tank is a reservoir)
@@ -1913,7 +1917,8 @@ int optionchoice(Project *pr, int n)
     Parser  *parser = &pr->parser;
     Outfile *out    = &pr->outfile;
 
-    int choice;
+    int choice, traceNode;
+    double extraIter;
 
     // Check if 1st token matches a parameter name and
     // process the input for the matched parameter
@@ -1965,20 +1970,22 @@ int optionchoice(Project *pr, int n)
         else if (match(parser->Tok[1], w_NONE))  qual->Qualflag = NONE;
         else if (match(parser->Tok[1], w_CHEM))  qual->Qualflag = CHEM;
         else if (match(parser->Tok[1], w_AGE))   qual->Qualflag = AGE;
-        else if (match(parser->Tok[1], w_TRACE)) qual->Qualflag = TRACE;
+        else if (match(parser->Tok[1], w_TRACE))
+        {
+            if (n < 2) return 201;
+            traceNode = findnode(net, parser->Tok[2]);
+            if (traceNode == 0) return setError(parser, 2, 212);
+            qual->Qualflag = TRACE;
+            qual->TraceNode = traceNode;
+            strncpy(qual->ChemName, u_PERCENT, MAXID);
+            strncpy(qual->ChemUnits, parser->Tok[2], MAXID);
+        }
         else
         {
             qual->Qualflag = CHEM;
             strncpy(qual->ChemName, parser->Tok[1], MAXID);
             if (n >= 2) strncpy(qual->ChemUnits, parser->Tok[2], MAXID);
-        }
-        if (qual->Qualflag == TRACE)
-        {
-            if (n < 2) return 201;
-            qual->TraceNode = findnode(net, parser->Tok[2]);
-            if (qual->TraceNode == 0) return setError(parser, 2, 212);
-            strncpy(qual->ChemName, u_PERCENT, MAXID);
-            strncpy(qual->ChemUnits, parser->Tok[2], MAXID);
+            else        strncpy(qual->ChemUnits, u_MGperL, MAXID);
         }
         if (qual->Qualflag == AGE)
         {
@@ -2006,8 +2013,14 @@ int optionchoice(Project *pr, int n)
         if (match(parser->Tok[1], w_STOP)) hyd->ExtraIter = -1;
         else if (match(parser->Tok[1], w_CONTINUE))
         {
-            if (n >= 2)  hyd->ExtraIter = atoi(parser->Tok[2]);
-            else         hyd->ExtraIter = 0;
+            if (n >= 2)
+            {
+                if (!getfloat(parser->Tok[2], &extraIter) ||
+                    !(extraIter >= 0.0 && extraIter <= (double)INT_MAX))
+                    return setError(parser, 2, 213);
+                hyd->ExtraIter = (int)extraIter;
+            }
+            else hyd->ExtraIter = 0;
         }
         else return setError(parser, 1, 213);
     }
@@ -2117,6 +2130,7 @@ int optionvalue(Project *pr, int n)
     // Frequency of status checking by hydraulic solver
     else if (match(tok0, w_CHECKFREQ))
     {
+        if (!(y <= INT_MAX)) return setError(parser, nvalue, 213);
         hyd->CheckFreq = (int)y;
         return 0;
     }
@@ -2124,6 +2138,7 @@ int optionvalue(Project *pr, int n)
     // Maximum trials to continue status checking
     else if (match(tok0, w_MAXCHECK))
     {
+        if (!(y <= INT_MAX)) return setError(parser, nvalue, 213);
         hyd->MaxCheck = (int)y;
         return 0;
     }
@@ -2180,8 +2195,7 @@ int optionvalue(Project *pr, int n)
     if (y <= 0.0) return setError(parser, nvalue, 213);
 
     // Options stored as integers must fit in an int (NaN fails this test)
-    if ((match(tok0, w_TRIALS) || match(tok0, w_CHECKFREQ) ||
-         match(tok0, w_MAXCHECK)) && !(y <= INT_MAX))
+    if (match(tok0, w_TRIALS) && !(y <= INT_MAX))
         return setError(parser, nvalue, 213);
 
     // Assign value to all other options
@@ -2235,14 +2249,14 @@ int  tagdata(Project *pr)
     // First keyword is NODE
     if (match(parser->Tok[0], w_NODE))
     {
-        if ((j = findnode(net, parser->Tok[1])) == 0) return setError(parser, 0, 203);
+        if ((j = findnode(net, parser->Tok[1])) == 0) return setError(parser, 1, 203);
         xstrcpy(&net->Node[j].Tag, parser->Tok[2], MAXMSG);
     }
 
     // First keyword is LINK
     else if (match(parser->Tok[0], w_LINK))
     {
-        if ((j = findlink(net, parser->Tok[1])) == 0) return setError(parser, 0, 203);
+        if ((j = findlink(net, parser->Tok[1])) == 0) return setError(parser, 1, 204);
         xstrcpy(&net->Link[j].Tag, parser->Tok[2], MAXMSG);
     } 
     return 0;   

@@ -259,7 +259,7 @@ int  badvalve(Project *pr, int n)
                     return 1;
                 }
             }
-            return 0;
+            continue;
         }
     }
     return 0;
@@ -292,6 +292,7 @@ int  pswitch(Project *pr)
     // Check each control statement
     for (i = 1; i <= net->Ncontrols; i++)
     {
+        if (!net->Control[i].isEnabled) continue;
         reset = 0;
         k = net->Control[i].Link;
         if (k <= 0) continue;
@@ -343,6 +344,15 @@ int  pswitch(Project *pr)
                 if (link->Type > PIPE)
                 {
                     hyd->LinkSetting[k] = net->Control[i].Setting;
+                }
+                if (link->Type == PCV)
+                {
+                    link->R = pcvlosscoeff(pr, k, hyd->LinkSetting[k]);
+                }
+                if (link->Type == PUMP && s <= CLOSED &&
+                    hyd->LinkStatus[k] == OPEN)
+                {
+                    resetpumpflow(pr, k);
                 }
                 if (rpt->Statflag == FULL)
                 {
@@ -644,6 +654,12 @@ void  checkhydbalance(Project *pr, Hydbalance *hbal)
         dh = hyd->NodeHead[n1] - hyd->NodeHead[n2];
         headloss = hyd->Y[k] / hyd->P[k];
         headerror = ABS(dh - headloss);
+        if (isnan(headerror))
+        {
+            hbal->maxheaderror = headerror;
+            hbal->maxheadlink = k;
+            break;
+        }
         if (headerror > hbal->maxheaderror)
         {
             hbal->maxheaderror = headerror;
@@ -667,7 +683,7 @@ int  hasconverged(Project *pr, double *relerr, Hydbalance *hbal)
     Hydraul *hyd = &pr->hydraul;
     
     // Check that total relative flow change is small enough
-    if (*relerr > hyd->Hacc) return 0;
+    if (!(*relerr <= hyd->Hacc)) return 0;
 
     // Find largest head loss error and absolute flow change
     checkhydbalance(pr, hbal);
@@ -678,9 +694,9 @@ int  hasconverged(Project *pr, double *relerr, Hydbalance *hbal)
     
     // Check that head loss error and flow change criteria are met
     if (hyd->HeadErrorLimit > 0.0 &&
-        hbal->maxheaderror > hyd->HeadErrorLimit) return 0;
+        !(hbal->maxheaderror <= hyd->HeadErrorLimit)) return 0;
     if (hyd->FlowChangeLimit > 0.0 &&
-        hbal->maxflowchange > hyd->FlowChangeLimit) return 0;
+        !(hbal->maxflowchange <= hyd->FlowChangeLimit)) return 0;
         
     // Check for node leakage convergence
     if (hyd->HasLeakage && !leakagehasconverged(pr)) return 0;
@@ -732,7 +748,7 @@ int pdaconverged(Project *pr)
         }
         
         // Check if demand has not converged
-        if (fabs(q - hyd->DemandFlow[i]) > QTOL)
+        if (!(fabs(q - hyd->DemandFlow[i]) <= QTOL))
             converged = 0;
 
         // Accumulate demand deficient node count and demand deficit

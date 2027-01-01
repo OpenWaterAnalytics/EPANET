@@ -318,7 +318,8 @@ void adjustdata(Project *pr)
                 if (hyd->Formflag == HW) link->Kw = qual->Rfactor / link->Kc;
                 if (hyd->Formflag == DW)
                 {
-                    link->Kw = qual->Rfactor / ABS(log(link->Kc / link->Diam));
+                    double logratio = ABS(log(link->Kc / link->Diam));
+                    link->Kw = (logratio > 0.0) ? qual->Rfactor / logratio : 0.0;
                 }
                 if (hyd->Formflag == CM) link->Kw = qual->Rfactor * link->Kc;
             }
@@ -463,9 +464,9 @@ void initunits(Project *pr)
     if (qual->Qualflag == CHEM)
     {
         ccf = 1.0 / LperFT3;
-        strncpy(rpt->Field[QUALITY].Units, qual->ChemUnits, MAXID);
-        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits, MAXID);
-        strcat(rpt->Field[REACTRATE].Units, t_PERDAY);
+        snprintf(rpt->Field[QUALITY].Units, MAXID + 1, "%s", qual->ChemUnits);
+        snprintf(rpt->Field[REACTRATE].Units, MAXID + 1, "%.*s%s",
+                 (int)(MAXID + 1 - sizeof(t_PERDAY)), qual->ChemUnits, t_PERDAY);
     }
     else if (qual->Qualflag == AGE) strcpy(rpt->Field[QUALITY].Units, u_HOURS);
     else if (qual->Qualflag == TRACE) strcpy(rpt->Field[QUALITY].Units, u_PERCENT);

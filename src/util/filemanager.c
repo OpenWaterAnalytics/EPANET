@@ -22,6 +22,9 @@
 #endif
 
 #include <stdarg.h>
+#ifndef _MSC_VER
+    #include <unistd.h>
+#endif
 
 #include "filemanager.h"
 
@@ -50,6 +53,7 @@ file_handle_t *create_file_manager() {
 }
 
 void delete_file_manager(file_handle_t *file_handle) {
+    if (file_handle == NULL) return;
 
 	if (file_handle->file != NULL)
 		close_file(file_handle);
@@ -64,23 +68,34 @@ int get_filename(file_handle_t *file_handle, char **filename)
 // BE AWARE: The memory allocated here must be freed by the caller
 //
 {
+    if (file_handle == NULL || filename == NULL) return -1;
     return cstr_duplicate(filename, file_handle->filename);
 }
 
 
 int open_file(file_handle_t *file_handle, const char *filename, const char *file_mode) {
     int error = 0;
+    char *new_filename = NULL;
+
+    if (file_handle == NULL || file_mode == NULL)
+        return -1;
 
     if (filename == NULL)
-        _get_temp_filename(&(file_handle->filename));
+        error = _get_temp_filename(&new_filename);
     else
-        cstr_duplicate(&(file_handle->filename), filename);
+        error = cstr_duplicate(&new_filename, filename);
 
-    if (file_mode == NULL)
-        error = -1;
-    else {
-        error = _fopen(&(file_handle->file), file_handle->filename, file_mode);
+    if (error != 0) {
+        free(new_filename);
+        return -1;
     }
+
+    if (file_handle->file != NULL)
+        close_file(file_handle);
+    free(file_handle->filename);
+    file_handle->filename = new_filename;
+
+    error = _fopen(&(file_handle->file), file_handle->filename, file_mode);
 
     return error;
 }
@@ -134,7 +149,10 @@ int printf_file(file_handle_t *file_handle, const char *format, ... )
 
 int gets_file(char *str, int num, file_handle_t *file_handle)
 {
-    fgets(str, num, file_handle->file);
+    if (str == NULL || num <= 0 || file_handle == NULL || file_handle->file == NULL)
+        return -1;
+    if (fgets(str, num, file_handle->file) == NULL)
+        return -1;
     return 0;
 }
 
@@ -150,17 +168,21 @@ int close_file(file_handle_t *file_handle) {
 }
 
 int remove_file(file_handle_t *file_handle) {
+    if (file_handle == NULL || file_handle->filename == NULL)
+        return -1;
     return remove(file_handle->filename);
 }
 
 
 bool is_valid(file_handle_t *file_handle)
 {
-	if ((file_handle->filename == NULL && file_handle->file == NULL) ||
-		(cstr_isnullterm(file_handle->filename) && file_handle != NULL))
-		return true;
-	else
-		return false;
+    if (file_handle == NULL)
+        return false;
+    if ((file_handle->filename == NULL && file_handle->file == NULL) ||
+        (file_handle->filename != NULL && cstr_isnullterm(file_handle->filename)))
+        return true;
+    else
+        return false;
 }
 
 
@@ -171,6 +193,9 @@ int _fopen(FILE **f, const char *name, const char *mode)
 //
 {
     int ret = 0;
+
+    if (f == NULL || name == NULL || mode == NULL)
+        return -1;
 
 #ifdef _MSC_VER
     ret = (int)fopen_s(f, name, mode);
@@ -205,8 +230,16 @@ int _get_temp_filename(char **tempname)
     // --- for non-Windows systems:
 #else
     // --- use system function mkstemp() to create a temporary file name
-    cstr_duplicate(tempname, "enXXXXXX");
-    error = mkstemp(*tempname);
+    int fd;
+    if (cstr_duplicate(tempname, "enXXXXXX") != 0)
+        return -1;
+    fd = mkstemp(*tempname);
+    if (fd == -1) {
+        free(*tempname);
+        *tempname = NULL;
+        return -1;
+    }
+    close(fd);
 #endif
     return error;
 }

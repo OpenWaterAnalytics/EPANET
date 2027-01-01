@@ -1049,25 +1049,27 @@ int DLLEXPORT EN_geterror(int errcode, char *errmsg, int maxLen)
     char msg1[MAXMSG+1] = "";
     char msg2[MAXMSG+1] = "";
 
+    if (maxLen <= 0) return 251;
+
     switch (errcode)
     {
     case 1:
-        strncpy(errmsg, WARN1, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN1);
         break;
     case 2:
-        strncpy(errmsg, WARN2, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN2);
         break;
     case 3:
-        strncpy(errmsg, WARN3, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN3);
         break;
     case 4:
-        strncpy(errmsg, WARN4, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN4);
         break;
     case 5:
-        strncpy(errmsg, WARN5, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN5);
         break;
     case 6:
-        strncpy(errmsg, WARN6, maxLen);
+        snprintf(errmsg, maxLen, "%s", WARN6);
         break;
     default:
         sprintf(msg1, "Error %d: ", errcode);
@@ -1892,11 +1894,11 @@ int DLLEXPORT EN_setqualtype(EN_Project p, int qualType, const char *chemName,
     qual->Climit *= Ucf[QUALITY];
     if (qual->Qualflag == CHEM) // Chemical analysis
     {
-        strncpy(qual->ChemName, chemName, MAXID);
-        strncpy(qual->ChemUnits, chemUnits, MAXID);
-        strncpy(rpt->Field[QUALITY].Units, qual->ChemUnits, MAXID);
-        strncpy(rpt->Field[REACTRATE].Units, qual->ChemUnits, MAXID);
-        strcat(rpt->Field[REACTRATE].Units, t_PERDAY);
+        snprintf(qual->ChemName, MAXID + 1, "%s", chemName);
+        snprintf(qual->ChemUnits, MAXID + 1, "%s", chemUnits);
+        snprintf(rpt->Field[QUALITY].Units, MAXID + 1, "%s", qual->ChemUnits);
+        snprintf(rpt->Field[REACTRATE].Units, MAXID + 1, "%.*s%s",
+                 (int)(MAXID + 1 - sizeof(t_PERDAY)), qual->ChemUnits, t_PERDAY);
         ccf = 1.0 / LperFT3;
     }
     if (qual->Qualflag == TRACE) // Source trace analysis
@@ -2650,6 +2652,17 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
     case EN_SOURCETYPE:
     case EN_SOURCEPAT:
         if (value < 0.0) return 209;
+        j = 0;
+        if (property == EN_SOURCEPAT)
+        {
+            j = ROUND(value);
+            if (j < 0 || j > nPats) return 205;
+        }
+        else if (property == EN_SOURCETYPE)
+        {
+            j = ROUND(value);
+            if (j < CONCEN || j > FLOWPACED) return 251;
+        }
         source = Node[index].S;
         if (source == NULL)
         {
@@ -2658,21 +2671,12 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
             source->Type = CONCEN;
             source->C0 = 0.0;
             source->Pat = 0;
+            source->Smass = 0.0;
             Node[index].S = source;
         }
         if (property == EN_SOURCEQUAL) source->C0 = value;
-        else if (property == EN_SOURCEPAT)
-        {
-            j = ROUND(value);
-            if (j < 0 || j > nPats) return 205;
-            source->Pat = j;
-        }
-        else // property == EN_SOURCETYPE
-        {
-            j = ROUND(value);
-            if (j < CONCEN || j > FLOWPACED) return 251;
-            else source->Type = (char)j;
-        }
+        else if (property == EN_SOURCEPAT) source->Pat = j;
+        else source->Type = (char)j;
         break;
 
     case EN_TANKLEVEL:
@@ -2758,7 +2762,7 @@ int DLLEXPORT EN_setnodevalue(EN_Project p, int index, int property, double valu
         //       One should instead set a value for EN_TANKDIAM.
         i = ROUND(value);                          // curve index
         if (i <= 0 ||
-            i > net->Ncurves) return 205;          // invalid curve index
+            i > net->Ncurves) return 206;          // invalid curve index
         if (index <= nJuncs) return 263;           // node not a tank
         j = index - nJuncs;                        // tank index
         if (Tank[j].A == 0.0) return 263;          // tank is a reservoir
@@ -3017,7 +3021,7 @@ int DLLEXPORT EN_settankdata(EN_Project p, int index, double elev,
     if (diam < 0.0 || minvol < 0.0) return 209;
 
     // volume curve supplied
-    if (strlen(volcurve) > 0)
+    if (volcurve != NULL && strlen(volcurve) > 0)
     {
         for (i = 1; i <= net->Ncurves; i++)
         {
@@ -3184,6 +3188,7 @@ int  DLLEXPORT EN_adddemand(EN_Project p, int nodeIndex, double baseDemand,
     // Check for valid arguments
     if (!p->Openflag) return 102;
     if (nodeIndex <= 0 || nodeIndex > p->network.Nnodes) return 203;
+    if (!isfinite(baseDemand)) return 209;
     if (demandPattern && strlen(demandPattern) > 0)
     {
         if (EN_getpatternindex(p, demandPattern, &patIndex) > 0) return 205;
@@ -3365,6 +3370,7 @@ int DLLEXPORT EN_setbasedemand(EN_Project p, int nodeIndex, int demandIndex,
     // Check for valid arguments
     if (!p->Openflag) return 102;
     if (nodeIndex <= 0 || nodeIndex > p->network.Nnodes) return 203;
+    if (!isfinite(baseDemand)) return 209;
 
     // Locate target demand in node's demands list
     d = finddemand(p->network.Node[nodeIndex].D, demandIndex);
@@ -4324,7 +4330,14 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
         if (Link[index].Type <= PIPE)
         {
             if (value <= 0.0) return 211;
-            Link[index].Len = value / Ucf[ELEV];
+            value /= Ucf[ELEV];
+            if (fabs(value - Link[index].Len) > TINY &&
+                (Link[index].LeakArea > 0.0 || Link[index].LeakExpan > 0.0) &&
+                hyd->OpenHflag)
+            {
+                hyd->LeakageChanged = TRUE;
+            }
+            Link[index].Len = value;
             resistcoeff(p, index);
         }
         break;
@@ -4346,6 +4359,10 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
             if (value < 0.0) return 211;
             Link[index].Km = 0.02517 * value / SQR(Link[index].Diam) /
                              SQR(Link[index].Diam);
+            if (Link[index].Type == PCV && hyd->OpenHflag)
+            {
+                Link[index].R = pcvlosscoeff(p, index, hyd->LinkSetting[index]);
+            }
         }
         break;
 
@@ -4472,7 +4489,7 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
         if (Link[index].Type == PUMP)
         {
             curveIndex = ROUND(value);
-            if (curveIndex < 0 || curveIndex > net->Ncurves) return 205;
+            if (curveIndex < 0 || curveIndex > net->Ncurves) return 206;
             pumpIndex = findpump(&p->network, index);
             net->Pump[pumpIndex].Ecurve = curveIndex;
         }
@@ -4503,6 +4520,11 @@ int DLLEXPORT EN_setlinkvalue(EN_Project p, int index, int property, double valu
             curveIndex = ROUND(value);
             if (curveIndex < 0 || curveIndex > net->Ncurves) return 206;
             net->Valve[findvalve(&p->network, index)].Curve = curveIndex;
+            if (hyd->OpenHflag &&
+                (curveIndex == 0 || net->Curve[curveIndex].Npts > 0))
+            {
+                Link[index].R = pcvlosscoeff(p, index, hyd->LinkSetting[index]);
+            }
         }
         break;
 
@@ -4755,6 +4777,8 @@ int DLLEXPORT EN_setvertices(EN_Project p, int index, double *x, double *y, int 
     // Check that link exists
     if (!p->Openflag) return 102;
     if (index <= 0 || index > net->Nlinks) return 204;
+    if (count < 0) return 251;
+    if (count > 0 && (x == NULL || y == NULL)) return 251;
     link = &net->Link[index];
 
     // Delete existing set of vertices
@@ -4937,8 +4961,10 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
     int err = 0;
     int i;
     int len = 0;
+    int added = 0;
     double value;
     double *values = NULL;
+    double *tmp;
     int CHUNK = 50;
 
     if (!p->Openflag) return 102;
@@ -4946,17 +4972,7 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
     file = fopen(filename, "r");
     if (file == NULL) return 302;
 
-    // Add a new pattern or use an existing pattern.
-    err = EN_getpatternindex(p, id, &i);
-    if (err == 205) {
-        if ((err = EN_addpattern(p, id)) != 0) {
-            fclose(file);
-            return err;
-        }
-        i = p->network.Npats;
-    }
-
-    // Read pattern values
+    // Read pattern values before creating or modifying the pattern
     while (fgets(line, sizeof(line), file) != NULL) {
     
         // Skip lines that don't contain valid numbers
@@ -4966,21 +4982,44 @@ int DLLEXPORT EN_loadpatternfile(EN_Project p, const char *filename, const char 
         
         // Resize multiplier array if it's full
         if (len % CHUNK == 0) {
-            values = (double *) realloc(values, (len + CHUNK) * sizeof(double));
+            tmp = (double *) realloc(values, (len + CHUNK) * sizeof(double));
 
             // Abort if memory allocation error
-            if (values == NULL) {
+            if (tmp == NULL) {
+                free(values);
                 fclose(file);
                 return 101; 
             }
+            values = tmp;
         }
         values[len] = value;
         len++;
     }
     fclose(file);
+
+    if (len == 0) {
+        free(values);
+        return 202;
+    }
+
+    // Add a new pattern or use an existing pattern.
+    err = EN_getpatternindex(p, id, &i);
+    if (err == 205) {
+        if ((err = EN_addpattern(p, id)) != 0) {
+            free(values);
+            return err;
+        }
+        i = p->network.Npats;
+        added = 1;
+    }
+    else if (err != 0) {
+        free(values);
+        return err;
+    }
     
     // Transfer multipliers to pattern
     err = EN_setpattern(p, i, values, len);
+    if (err != 0 && added) EN_deletepattern(p, i);
     free(values);    
     return err;
 }
@@ -5168,6 +5207,7 @@ int DLLEXPORT EN_getaveragepatternvalue(EN_Project p, int index, double *value)
     *value = 0.0;
     if (!p->Openflag) return 102;
     if (index < 0 || index > net->Npats) return 205;
+    if (Pattern[index].Length <= 0) return 0;
     for (i = 0; i < Pattern[index].Length; i++)
     {
         *value += (double)Pattern[index].F[i];
@@ -5190,6 +5230,7 @@ int DLLEXPORT EN_setpattern(EN_Project p, int index, double *values, int len)
     Network *net = &p->network;
 
     int j;
+    double *f;
     Spattern *Pattern = net->Pattern;
 
     // Check for valid arguments
@@ -5198,10 +5239,11 @@ int DLLEXPORT EN_setpattern(EN_Project p, int index, double *values, int len)
     if (values == NULL) return 205;
     if (len <= 0) return 202;
 
-    // Re-set number of time periods & reallocate memory for multipliers
+    // Reallocate memory for multipliers before updating pattern state
+    f = (double *)realloc(Pattern[index].F, (size_t)len * sizeof(double));
+    if (f == NULL) return 101;
+    Pattern[index].F = f;
     Pattern[index].Length = len;
-    Pattern[index].F = (double *)realloc(Pattern[index].F, len * sizeof(double));
-    if (Pattern[index].F == NULL) return 101;
 
     // Load multipliers into pattern
     for (j = 0; j < len; j++) Pattern[index].F[j] = values[j];
@@ -5462,13 +5504,14 @@ int DLLEXPORT EN_setcurvevalue(EN_Project p, int curveIndex, int pointIndex,
     Network *net = &p->network;
     Scurve *curve;
     double x1 = -1.e37, x2 = 1.e37;
-    int n;
+    int n, errcode;
     
     // Check for valid input
     if (!p->Openflag) return 102;
     if (curveIndex <= 0 || curveIndex > net->Ncurves) return 206;
     curve = &net->Curve[curveIndex];
     if (pointIndex <= 0) return 251;
+    if (!isfinite(x) || !isfinite(y)) return 202;
 
     // A point index past the end of the curve adds a new last point
     if (pointIndex > curve->Npts) pointIndex = curve->Npts + 1;
@@ -5505,6 +5548,18 @@ int DLLEXPORT EN_setcurvevalue(EN_Project p, int curveIndex, int pointIndex,
         net->Tank[n].V0 = tankvolume(p, n, net->Tank[n].H0);
         net->Tank[n].Vmax = tankvolume(p, n, net->Tank[n].Hmax);
     }
+
+    // If the hydraulic solver is open, update the coefficients
+    // of pumps that use the curve (otherwise EN_openH does this)
+    if (p->hydraul.OpenHflag)
+    {
+        for (n = 1; n <= net->Npumps; n++)
+        {
+            if (net->Pump[n].Hcurve != curveIndex) continue;
+            errcode = updatepumpparams(p, n);
+            if (errcode) return errcode;
+        }
+    }
     return 0;
 }
 
@@ -5529,9 +5584,10 @@ int DLLEXPORT EN_getcurve(EN_Project p, int index, char *id, int *nPoints,
 
     if (!p->Openflag) return 102;
     if (index <= 0 || index > p->network.Ncurves) return 206;
-    if (xValues == NULL || yValues == NULL) return 206;
+    if (id == NULL || nPoints == NULL || xValues == NULL || yValues == NULL) return 206;
     curve = &p->network.Curve[index];
     strncpy(id, curve->ID, MAXID);
+    id[MAXID] = '\0';
     *nPoints = curve->Npts;
     for (i = 0; i < curve->Npts; i++)
     {
@@ -5579,8 +5635,12 @@ int DLLEXPORT EN_setcurve(EN_Project p, int index, double *xValues,
         }
     }
 
-    // Check that x values are increasing
-    for (j = 1; j < nPoints; j++) if (xValues[j-1] >= xValues[j]) return 230;
+    // Check that x and y values are finite and x values are increasing
+    for (j = 0; j < nPoints; j++)
+    {
+        if (!isfinite(xValues[j]) || !isfinite(yValues[j])) return 202;
+        if (j > 0 && !(xValues[j-1] < xValues[j])) return 230;
+    }
 
     // Expand size of curve's data arrays if need be
     curve = &net->Curve[index];

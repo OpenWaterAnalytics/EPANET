@@ -15,6 +15,7 @@ Last Updated: 10/08/2026
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 
 #include "types.h"
 #include "funcs.h"
@@ -154,6 +155,7 @@ int savenetdata(Project *pr)
             else x[i] = 0.0f;
         }
         if (f_save(x, net->Nlinks, outFile) < (unsigned)net->Nlinks) errcode = 308;
+        if (fflush(outFile) != 0 || ferror(outFile)) errcode = 308;
     }
 
     // Free memory used for buffer arrays
@@ -386,10 +388,18 @@ int readhyd(Project *pr, long *hydtime)
     else for (i = 1; i <= net->Nlinks; i++) hyd->LinkFlow[i] = x[i];
 
     if (f_read(x, net->Nlinks, HydFile) < (unsigned)net->Nlinks) result = 0;
-    else for (i = 1; i <= net->Nlinks; i++) hyd->LinkStatus[i] = (char)x[i];
+    else for (i = 1; i <= net->Nlinks; i++)
+    {
+        if (!isfinite(x[i]) || x[i] < (REAL4)XHEAD || x[i] > (REAL4)OVERFLOWING)
+        {
+            result = 0;
+            break;
+        }
+        hyd->LinkStatus[i] = (char)x[i];
+    }
 
     if (f_read(x, net->Nlinks, HydFile) < (unsigned)net->Nlinks) result = 0;
-    else for (i = 1; i <= net->Nlinks; i++) hyd->LinkSetting[i] = x[i];
+    else if (result) for (i = 1; i <= net->Nlinks; i++) hyd->LinkSetting[i] = x[i];
 
     free(x);
     return result;
@@ -695,7 +705,7 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
 
     int n, n1, n2;
     int i, j, p, errcode = 0;
-    long startbyte, skipbytes;
+    long long startbyte, skipbytes, offset;
     float *stat1, *stat2, xx;
     FILE *outFile = out->OutFile;
 
@@ -706,8 +716,8 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
         // For nodes, we start at 0 and skip over node output for all
         // node variables minus 1 plus link output for all link variables.
         startbyte = 0;
-        skipbytes = (net->Nnodes * (QUALITY - DEMAND) +
-                     net->Nlinks * (FRICTION - FLOW + 1)) * sizeof(REAL4);
+        skipbytes = ((long long)net->Nnodes * (QUALITY - DEMAND) +
+                     (long long)net->Nlinks * (FRICTION - FLOW + 1)) * (long long)sizeof(REAL4);
         n = net->Nnodes;
         n1 = DEMAND;
         n2 = QUALITY;
@@ -717,9 +727,9 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
         // For links, we start at the end of all node variables and skip
         // over node output for all node variables plus link output for
         // all link variables minus 1
-        startbyte = net->Nnodes * (QUALITY - DEMAND + 1) * sizeof(REAL4);
-        skipbytes = (net->Nnodes * (QUALITY - DEMAND + 1) +
-                     net->Nlinks * (FRICTION - FLOW)) * sizeof(REAL4);
+        startbyte = (long long)net->Nnodes * (QUALITY - DEMAND + 1) * (long long)sizeof(REAL4);
+        skipbytes = ((long long)net->Nnodes * (QUALITY - DEMAND + 1) +
+                     (long long)net->Nlinks * (FRICTION - FLOW)) * (long long)sizeof(REAL4);
         n = net->Nlinks;
         n1 = FLOW;
         n2 = FRICTION;
@@ -734,21 +744,25 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
     {
         // Initialize stat arrays
         if (rpt->Tstatflag == AVG) memset(stat1, 0, (n + 1) * sizeof(float));
-        else for (i = 1; i <= n; i++)
-        {
-            stat1[i] = -MISSING;
-            stat2[i] = MISSING;
-        }
 
         // Position temp output file at start of output
-        fseek(out->TmpOutFile, startbyte + (j - n1) * n * sizeof(REAL4),
-              SEEK_SET);
+        offset = startbyte + (long long)(j - n1) * (long long)n * (long long)sizeof(REAL4);
+        if (offset < 0 || offset > (long long)LONG_MAX ||
+            fseek(out->TmpOutFile, (long)offset, SEEK_SET) != 0)
+        {
+            errcode = 307;
+            break;
+        }
 
         // Process each time period
         for (p = 1; p <= rpt->Nperiods; p++)
         {
             // Get output results for time period & update stats
-            f_read(x, n, out->TmpOutFile);
+            if (f_read(x, n, out->TmpOutFile) < (size_t)n)
+            {
+                errcode = 307;
+                break;
+            }
             for (i = 1; i <= n; i++)
             {
                 xx = x[i];
@@ -762,6 +776,11 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
                     }
                 }
                 if (rpt->Tstatflag == AVG) stat1[i] += xx;
+                else if (p == 1)
+                {
+                    stat1[i] = xx;
+                    stat2[i] = xx;
+                }
                 else
                 {
                     stat1[i] = MIN(stat1[i], xx);
@@ -770,8 +789,15 @@ int savetimestat(Project *pr, REAL4 *x, HdrType objtype)
             }
 
             // Advance file to next period
-            if (p < rpt->Nperiods) fseek(out->TmpOutFile, skipbytes, SEEK_CUR);
+            if (p < rpt->Nperiods &&
+                (skipbytes < 0 || skipbytes > (long long)LONG_MAX ||
+                 fseek(out->TmpOutFile, (long)skipbytes, SEEK_CUR) != 0))
+            {
+                errcode = 307;
+                break;
+            }
         }
+        if (errcode) break;
 
         // Compute resultant stat & save to regular output file
         switch (rpt->Tstatflag)
