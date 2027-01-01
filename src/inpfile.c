@@ -17,10 +17,6 @@ Last Updated: 10/10/2026
 #include <math.h>
 #include <locale.h>
 
-#if defined(_MSC_VER) && _MSC_VER < 1900
-#define snprintf _snprintf
-#endif
-
 #include "types.h"
 #include "funcs.h"
 #include "hash.h"
